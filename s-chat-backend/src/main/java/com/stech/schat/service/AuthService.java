@@ -42,7 +42,8 @@ public class AuthService {
             "admin", "administrator", "root", "support", "help", "system", "staff", "moderator", "mod",
             "api", "chat", "login", "logout", "signup", "register", "settings", "terms", "privacy",
             "about", "contact", "calls", "status", "groups", "u", "me", "null", "undefined", "s-chat", "schat",
-            "stech", "stechai", "stech_ai", "stech.ai", "s_tech", "s.tech", "s_tech_ai", "ai", "assistant", "bot");
+            "stech", "stechai", "stech_ai", "stech.ai", "s_tech", "s.tech", "s_tech_ai", "ai", "assistant", "bot",
+            "schat.verify", "verify", "otp", "security", "developer", "developers", "dev");
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
                         JwtService jwtService, UserService userService, LegalService legalService) {

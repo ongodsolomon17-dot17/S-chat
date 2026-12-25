@@ -67,6 +67,10 @@ public class ChatService {
     private long editWindowMinutes;
     private final StorageService storageService;
 
+    // Field-injected so the constructor stays unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SystemSender systemSender;
+
     public ChatService(ChatMessageRepository chatMessageRepository,
                         MessageReactionRepository messageReactionRepository,
                         MessageHiddenForRepository messageHiddenForRepository,
@@ -91,6 +95,9 @@ public class ChatService {
         // Only friends can message each other — this is enforced here, not just in the UI,
         // since the WebSocket handler, the status-reply flow, and any REST fallback all
         // funnel through this method.
+        if (systemSender != null && systemSender.isSystem(receiverId)) {
+            throw new ForbiddenActionException("S-Chat Verify is automated and can't receive replies");
+        }
         if (!friendService.areFriends(senderId, receiverId)) {
             throw new ForbiddenActionException("You can only message users you're friends with");
         }
@@ -439,6 +446,9 @@ public class ChatService {
             message.setDeletedAt(Instant.now());
             message.setDeletedBy(userId);
             chatMessageRepository.save(message);
+            if (message.getAttachmentUrl() != null && !message.getAttachmentUrl().isBlank()) {
+                removeFileAfterCommit(message.getAttachmentUrl());
+            }
         }
 
         ChatMessageDto dto = toDtoWithFreshState(message, userId);
@@ -451,6 +461,18 @@ public class ChatService {
             ));
         }
         return dto;
+    }
+
+    /** "Delete for everyone" must also remove the uploaded file from public storage, not just hide the message. */
+    private void removeFileAfterCommit(String url) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void afterCommit() { storageService.delete(url); }
+                    });
+        } else {
+            storageService.delete(url);
+        }
     }
 
     private void notifyReactionChange(ChatMessage message, UUID actingUserId, ChatMessageDto dto) {

@@ -10,4 +10,9 @@ public interface RecoverySender {
 
     /** Sends the code. Must never log the code itself. Throws on provider failure. */
     void send(String destination, String code) throws Exception;
+
+    /** OTP-provider delivery with a generic message. Channels without a custom text fall back to {@link #send}. */
+    default void sendOtp(String destination, String code, String purpose, int ttlMinutes) throws Exception {
+        send(destination, code);
+    }
 }

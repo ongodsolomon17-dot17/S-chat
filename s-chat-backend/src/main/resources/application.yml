@@ -78,6 +78,30 @@ app:
     privacy-version: ${PRIVACY_VERSION:2026-11-19}
   chat:
     edit-window-minutes: ${MESSAGE_EDIT_WINDOW_MIN:15}
+  auth:
+    cookie:
+      same-site: ${AUTH_COOKIE_SAMESITE:None}   # None (cross-site, default) | Lax (recommended once app+API share a site) | Strict
+      domain: ${AUTH_COOKIE_DOMAIN:}            # optional, e.g. .yourdomain.com; leave blank to scope the cookie to the API host
+  otp:                                        # stand-alone OTP provider (see /api/otp)
+    ttl-minutes: ${OTP_TTL_MIN:5}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5}
+    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SEC:60}
+    max-per-destination-per-hour: ${OTP_MAX_PER_HOUR:5}
+    verification-ttl-minutes: ${OTP_VERIFICATION_TTL_MIN:10}
+    allowed-purposes: ${OTP_ALLOWED_PURPOSES:signup,login,phone_verify,recovery,generic}
+    allowed-prefixes: ${OTP_ALLOWED_PREFIXES:}   # e.g. +1,+44 to restrict SMS/WhatsApp countries (blocks SMS-pumping fraud)
+    hmac-secret: ${OTP_HMAC_SECRET:}             # dedicated secret for hashing codes (openssl rand -base64 48)
+    api-keys: ${OTP_API_KEYS:}                   # comma-separated, 24+ chars each; enables POST /api/otp/introspect
+    ui-origins: ${OTP_UI_ORIGINS:}               # where the stand-alone OTP page is hosted, e.g. https://verify.example.com
+  dev:                                        # developer platform: S-Chat as an OTP provider (/api/dev, /api/v1/otp)
+    token-ttl-minutes: ${DEV_TOKEN_TTL_MIN:120}
+    max-keys-per-developer: ${DEV_MAX_KEYS:5}
+    default-daily-limit: ${DEV_DEFAULT_DAILY_LIMIT:100}     # codes per key per 24h (raise per key in the DB for trusted developers)
+    hmac-secret: ${DEV_HMAC_SECRET:}
+    otp-ttl-minutes: ${DEV_OTP_TTL_MIN:5}
+    otp-max-attempts: ${DEV_OTP_MAX_ATTEMPTS:5}
+    otp-per-user-per-hour: ${DEV_OTP_PER_USER_PER_HOUR:5}   # across all apps, so nobody can be spammed with codes
+    otp-key-user-cooldown-seconds: ${DEV_OTP_COOLDOWN_SEC:30}
   resend:
     api-key: ${RESEND_API_KEY:}
     from-address: ${RESEND_FROM_ADDRESS:S-Chat <no-reply@yourdomain.com>}

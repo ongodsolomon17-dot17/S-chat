@@ -54,6 +54,28 @@ public class ResendEmailSender implements RecoverySender {
         body.put("subject", "Your " + appName + " password reset code");
         body.put("html", htmlBody);
         body.put("text", text);
+        post(body);
+    }
+
+    @Override
+    public void sendOtp(String destination, String code, String purpose, int ttlMinutes) throws Exception {
+        String text = "Your " + appName + " verification code is " + code + ".\n\nIt expires in " + ttlMinutes
+                + " minutes. If you did not request it, you can ignore this email.";
+        String htmlBody = "<div style=\"font-family:Arial,sans-serif;max-width:480px;margin:auto\">"
+                + "<h2>" + appName + " verification</h2><p>Your verification code:</p>"
+                + "<p style=\"font-size:32px;letter-spacing:6px;font-weight:bold\">" + code + "</p>"
+                + "<p>It expires in " + ttlMinutes + " minutes.</p>"
+                + "<p style=\"color:#666\">If you did not request this, you can ignore this email.</p></div>";
+        ObjectNode body = mapper.createObjectNode();
+        body.put("from", from);
+        body.putArray("to").add(destination);
+        body.put("subject", "Your " + appName + " verification code");
+        body.put("html", htmlBody);
+        body.put("text", text);
+        post(body);
+    }
+
+    private void post(ObjectNode body) throws Exception {
         HttpRequest req = HttpRequest.newBuilder().uri(URI.create("https://api.resend.com/emails")).timeout(Duration.ofSeconds(20))
                 .header("Authorization", "Bearer " + apiKey).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).build();

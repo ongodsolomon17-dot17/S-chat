@@ -116,6 +116,7 @@ public class SupabaseStorageService implements StorageService {
         }
 
         byte[] bytes = file.getBytes();
+        UploadInspector.verify(contentType, bytes); // magic bytes + image-bomb guard
 
         /*
          * JPEG, PNG and GIF can be validated by Java ImageIO.

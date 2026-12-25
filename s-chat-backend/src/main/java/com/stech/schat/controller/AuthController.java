@@ -19,6 +19,15 @@ import java.util.UUID;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    // Cookie settings are configurable so the cookie can be first-party (SameSite=Lax) once the app and API share a
+    // site. "None" is only needed while the frontend and API live on unrelated domains, and Safari blocks those.
+    @org.springframework.beans.factory.annotation.Value("${app.auth.cookie.same-site:None}")
+    private String cookieSameSite;
+    @org.springframework.beans.factory.annotation.Value("${app.auth.cookie.domain:}")
+    private String cookieDomain;
+    @org.springframework.beans.factory.annotation.Value("${app.jwt.refresh-ttl-days:7}")
+    private long refreshTtlDays;
+
     private final AuthService authService;
     private final AuthRateLimiter rateLimiter;
     private final com.stech.schat.security.ClientIpResolver clientIp;
@@ -28,6 +37,20 @@ public class AuthController {
         this.authService = authService;
         this.rateLimiter = rateLimiter;
         this.clientIp = clientIp;
+    }
+
+    @jakarta.annotation.PostConstruct
+    void validateCookieConfig() {
+        String v = cookieSameSite == null ? "" : cookieSameSite.trim();
+        if (!v.equalsIgnoreCase("None") && !v.equalsIgnoreCase("Lax") && !v.equalsIgnoreCase("Strict")) {
+            throw new IllegalStateException("AUTH_COOKIE_SAMESITE must be None, Lax or Strict (got '" + cookieSameSite + "')");
+        }
+        cookieSameSite = v.substring(0, 1).toUpperCase() + v.substring(1).toLowerCase();
+        if (cookieSameSite.equals("None")) {
+            org.slf4j.LoggerFactory.getLogger(AuthController.class).warn(
+                    "Refresh cookie is SameSite=None (cross-site). Safari and privacy browsers block it, so those users are "
+                            + "signed out on reload. Serve the app and API from the same site and set AUTH_COOKIE_SAMESITE=Lax.");
+        }
     }
 
     @PostMapping("/signup")
@@ -81,15 +104,19 @@ public class AuthController {
     }
 
     private ResponseCookie refreshCookie(String token) {
-        return ResponseCookie.from("schat_refresh", token)
-                .httpOnly(true).secure(true).sameSite("None")
-                .path("/api/auth").maxAge(7L * 24 * 60 * 60).build();
+        ResponseCookie.ResponseCookieBuilder b = ResponseCookie.from("schat_refresh", token)
+                .httpOnly(true).secure(true).sameSite(cookieSameSite)
+                .path("/api/auth").maxAge(refreshTtlDays * 24 * 60 * 60);
+        if (cookieDomain != null && !cookieDomain.isBlank()) b.domain(cookieDomain.trim());
+        return b.build();
     }
 
     private ResponseCookie clearRefreshCookie() {
-        return ResponseCookie.from("schat_refresh", "")
-                .httpOnly(true).secure(true).sameSite("None")
-                .path("/api/auth").maxAge(0).build();
+        ResponseCookie.ResponseCookieBuilder b = ResponseCookie.from("schat_refresh", "")
+                .httpOnly(true).secure(true).sameSite(cookieSameSite)
+                .path("/api/auth").maxAge(0);
+        if (cookieDomain != null && !cookieDomain.isBlank()) b.domain(cookieDomain.trim());
+        return b.build();
     }
 
     private void enforceRateLimit(HttpServletRequest http) {

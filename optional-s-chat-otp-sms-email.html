@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>Verify your identity</title>
+<style>
+:root{--bg:#050b18;--card:#0c1730;--line:#1f3057;--field:#08112a;--tx:#eef4ff;--mu:#93a5c8;--br:#1b8cff;--br2:#38d4ff;--err:#ff7b7b;--ok:#2ecc8f;--sh:0 24px 60px rgba(0,0,0,.45)}
+@media (prefers-color-scheme:light){:root{--bg:#eaf1fc;--card:#fff;--line:#d3ddf0;--field:#f3f6fc;--tx:#0b1630;--mu:#52658c;--err:#c62828;--ok:#0f8a5f;--sh:0 24px 60px rgba(20,50,110,.14)}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);background:radial-gradient(900px 500px at 50% -10%,rgba(27,140,255,.22),transparent 70%),var(--bg);display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
+main{width:min(100%,420px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 24px;box-shadow:var(--sh)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:22px;font-weight:700;letter-spacing:.2px}
+.mark{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--br2),var(--br));display:grid;place-items:center;color:#fff;font:italic 800 21px/1 system-ui}
+h1{font-size:1.45rem;line-height:1.2;margin:0 0 6px}
+p.sub{margin:0 0 20px;color:var(--mu);font-size:.95rem}
+label{display:block;font-size:.85rem;font-weight:600;margin:0 0 6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:14px;margin-bottom:16px}
+.seg button{border:0;background:none;color:var(--mu);font:inherit;font-weight:600;font-size:.9rem;padding:9px 6px;border-radius:10px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--br);color:#fff}
+input.f{width:100%;font:inherit;color:var(--tx);background:var(--field);border:1px solid var(--line);border-radius:14px;padding:13px 14px;outline:none}
+input.f:focus,.seg button:focus-visible,.btn:focus-visible,.lnk:focus-visible{outline:3px solid rgba(56,212,255,.55);outline-offset:2px}
+input.code{text-align:center;font:600 2rem/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.45em;padding:14px 8px 14px calc(8px + .45em)}
+.btn{width:100%;margin-top:16px;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--br),#0a5fe0);cursor:pointer}
+.btn:disabled{opacity:.55;cursor:default}
+.lnk{background:none;border:0;color:var(--br2);font:inherit;font-weight:600;cursor:pointer;padding:4px 2px}
+.lnk:disabled{color:var(--mu);cursor:default}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:.9rem;color:var(--mu)}
+.err{min-height:1.4em;margin:10px 0 0;color:var(--err);font-size:.9rem}
+.ok{text-align:center;padding:8px 0}
+.ok svg{width:84px;height:84px}
+.ok circle{fill:none;stroke:var(--ok);stroke-width:4;stroke-dasharray:226;stroke-dashoffset:226;animation:d .6s ease forwards}
+.ok path{fill:none;stroke:var(--ok);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:48;stroke-dashoffset:48;animation:d .4s .5s ease forwards}
+@keyframes d{to{stroke-dashoffset:0}}
+.tok{margin-top:14px;word-break:break-all;font:.75rem/1.4 ui-monospace,Menlo,monospace;color:var(--mu);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:left}
+.foot{margin-top:16px;text-align:center;font-size:.78rem;color:var(--mu)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.ok circle,.ok path{animation:none;stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="brand"><span class="mark" aria-hidden="true">S</span><span id="brand">S-Chat</span></div>
+
+    <section id="s1">
+      <h1>Verify it&rsquo;s you</h1>
+      <p class="sub">We&rsquo;ll send a 6-digit code to confirm your phone number or email.</p>
+      <div class="seg" id="seg" role="group" aria-label="Where should we send the code?"></div>
+      <label for="dest" id="destLabel">Phone number</label>
+      <input class="f" id="dest" autocomplete="tel" inputmode="tel" maxlength="254" placeholder="+1 415 555 0123">
+      <p class="err" id="e1" role="alert"></p>
+      <button class="btn" id="send">Send code</button>
+    </section>
+
+    <section id="s2" hidden>
+      <h1>Enter your code</h1>
+      <p class="sub">We sent a 6-digit code to <strong id="masked"></strong>. <button class="lnk" id="change" type="button">Change</button></p>
+      <label for="code" class="sr" style="position:absolute;left:-9999px">6-digit code</label>
+      <input class="f code" id="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]*" placeholder="······" aria-label="6-digit code">
+      <p class="err" id="e2" role="alert"></p>
+      <button class="btn" id="verify">Verify</button>
+      <div class="row"><span id="timer"></span><button class="lnk" id="resend" type="button" disabled>Resend code</button></div>
+    </section>
+
+    <section id="s3" class="ok" hidden>
+      <svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36"/><path d="M26 43l11 11 21-23"/></svg>
+      <h1>You&rsquo;re verified</h1>
+      <p class="sub" id="doneMsg">Thanks &mdash; you can close this window.</p>
+      <button class="btn" id="cont" hidden>Continue</button>
+      <div class="tok" id="tok" hidden></div>
+      <button class="lnk" id="copy" type="button" hidden>Copy token</button>
+    </section>
+  </div>
+  <p class="foot">Codes expire quickly. <span id="brand2">S-Chat</span> will never ask you to share one.</p>
+</main>
+
+<script>
+/* ---- Configure for your deployment (the only part you need to edit) ---- */
+const OTP_CONFIG = {
+  apiBase: "https://s-chat-u8fs.onrender.com/api",   // your backend, including /api
+  brand: "S-Chat",
+  allowApiOverride: false,          // true lets ?api=... change the backend (testing only)
+  allowedReturnOrigins: [],         // sites allowed to receive the result, e.g. ["https://s-chat-zeta.vercel.app"]
+  showTokenToUser: false            // true shows the verification token (developer testing)
+};
+/* URL options: ?purpose=signup  ?channel=SMS|WHATSAPP|EMAIL  ?destination=...  ?return=https://app/…  ?origin=https://app */
+
+(() => {
+  const C = OTP_CONFIG, q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+  const API = ((C.allowApiOverride && q.get("api")) || C.apiBase).replace(/\/+$/, "");
+  const purpose = (q.get("purpose") || "generic").toLowerCase();
+  const LABEL = { SMS: "SMS", WHATSAPP: "WhatsApp", EMAIL: "Email" };
+  let channel = null, dest = "", requestId = null, tick = null, busy = false;
+
+  $("#brand").textContent = $("#brand2").textContent = C.brand;
+  document.title = "Verify your identity · " + C.brand;
+
+  async function call(path, body) {
+    let r, d = null;
+    try {
+      r = await fetch(API + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+    } catch { throw new Error("Can’t reach the server. Check your connection and try again."); }
+    try { d = await r.json(); } catch {}
+    if (!r.ok) throw new Error((d && d.messages && d.messages[0]) || "Something went wrong. Please try again.");
+    return d;
+  }
+  const show = (id) => ["s1", "s2", "s3"].forEach((s) => ($("#" + s).hidden = s !== id));
+  const fail = (el, m) => { $(el).textContent = m || ""; };
+  const setBusy = (b, ...btns) => { busy = b; btns.forEach((x) => (x.disabled = b)); };
+
+  function pick(c) {
+    channel = c;
+    document.querySelectorAll("#seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.c === c));
+    const mail = c === "EMAIL", d = $("#dest");
+    $("#destLabel").textContent = mail ? "Email address" : (LABEL[c] || "Phone") + " number";
+    d.type = mail ? "email" : "tel"; d.inputMode = mail ? "email" : "tel";
+    d.autocomplete = mail ? "email" : "tel"; d.placeholder = mail ? "you@example.com" : "+1 415 555 0123";
+    fail("#e1");
+  }
+
+  function countdown(sec) {
+    clearInterval(tick);
+    const t = $("#timer"), b = $("#resend");
+    let left = sec; b.disabled = true;
+    const paint = () => { t.textContent = left > 0 ? "Resend in " + left + "s" : ""; b.disabled = left > 0; };
+    paint();
+    tick = setInterval(() => { left--; paint(); if (left <= 0) clearInterval(tick); }, 1000);
+  }
+
+  async function send(isResend) {
+    if (busy) return;
+    const value = (isResend ? dest : $("#dest").value).trim();
+    if (!value) return fail("#e1", "Enter your " + (channel === "EMAIL" ? "email address." : "phone number with country code."));
+    const btn = isResend ? $("#resend") : $("#send");
+    setBusy(true, btn); fail("#e1"); fail("#e2");
+    try {
+      const r = await call("/otp/send", { destination: value, channel, purpose });
+      dest = value; requestId = r.requestId;
+      $("#masked").textContent = r.maskedDestination;
+      $("#code").value = "";
+      show("s2"); countdown(r.resendAfterSeconds); $("#code").focus();
+    } catch (e) { fail(isResend ? "#e2" : "#e1", e.message); }
+    setBusy(false, btn);
+    if (!isResend) btn.disabled = false;
+  }
+
+  async function verify() {
+    const code = $("#code").value.replace(/\D/g, "");
+    if (busy || code.length !== 6) return code.length && fail("#e2", "Enter all 6 digits.");
+    setBusy(true, $("#verify")); fail("#e2");
+    try {
+      done(await call("/otp/verify", { requestId, code }));
+    } catch (e) { fail("#e2", e.message); $("#code").select(); }
+    setBusy(false, $("#verify"));
+  }
+
+  function done(res) {
+    clearInterval(tick); show("s3");
+    const msg = { type: "otp:verified", token: res.verificationToken, expiresIn: res.tokenExpiresInSeconds, purpose: res.purpose, requestId };
+    const origin = q.get("origin"), allowed = C.allowedReturnOrigins;
+    let delivered = false;
+    if (origin && allowed.includes(origin)) {
+      const target = window.opener || (window.parent !== window ? window.parent : null);
+      if (target) { target.postMessage(msg, origin); delivered = true; }
+    }
+    let ret = null;
+    try {
+      const u = new URL(q.get("return") || "");
+      if (allowed.includes(u.origin) && (u.protocol === "https:" || u.hostname === "localhost")) {
+        u.hash = "otp_token=" + encodeURIComponent(res.verificationToken); ret = u.href;
+      }
+    } catch {}
+    if (ret) {
+      $("#cont").hidden = false; $("#cont").onclick = () => location.assign(ret);
+      $("#doneMsg").textContent = "Taking you back…"; setTimeout(() => location.assign(ret), 1400);
+    } else if (delivered) $("#doneMsg").textContent = "All done — you can close this window.";
+    if (C.showTokenToUser) {
+      $("#tok").hidden = $("#copy").hidden = false; $("#tok").textContent = res.verificationToken;
+      $("#copy").onclick = () => navigator.clipboard && navigator.clipboard.writeText(res.verificationToken);
+    }
+  }
+
+  $("#send").onclick = () => send(false);
+  $("#dest").addEventListener("keydown", (e) => e.key === "Enter" && send(false));
+  $("#verify").onclick = verify;
+  $("#resend").onclick = () => send(true);
+  $("#change").onclick = () => { clearInterval(tick); show("s1"); $("#dest").focus(); };
+  $("#code").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); fail("#e2"); if (e.target.value.length === 6) verify(); });
+
+  (async () => {
+    try {
+      const { channels } = await call("/otp/channels");
+      if (!channels.length) throw new Error("Verification isn’t available right now.");
+      $("#seg").innerHTML = "";
+      channels.forEach((c) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.dataset.c = c; b.textContent = LABEL[c] || c; b.onclick = () => pick(c);
+        $("#seg").appendChild(b);
+      });
+      const want = (q.get("channel") || "").toUpperCase();
+      pick(channels.includes(want) ? want : channels[0]);
+      if (q.get("destination")) $("#dest").value = q.get("destination");
+    } catch (e) { fail("#e1", e.message); $("#send").disabled = true; }
+  })();
+})();
+</script>
+</body>
+</html>

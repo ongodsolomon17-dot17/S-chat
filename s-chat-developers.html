@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>S-Chat Developers</title>
+<style>
+:root{--bg:#050b18;--card:#0c1730;--line:#1f3057;--field:#08112a;--tx:#eef4ff;--mu:#93a5c8;--br:#1b8cff;--br2:#38d4ff;--err:#ff7b7b;--ok:#2ecc8f;--warn:#ffc857;--sh:0 20px 50px rgba(0,0,0,.4)}
+@media (prefers-color-scheme:light){:root{--bg:#eaf1fc;--card:#fff;--line:#d3ddf0;--field:#f3f6fc;--tx:#0b1630;--mu:#52658c;--err:#c62828;--ok:#0f8a5f;--warn:#9a6700;--sh:0 20px 50px rgba(20,50,110,.12)}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);background:radial-gradient(900px 480px at 50% -10%,rgba(27,140,255,.2),transparent 70%),var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:960px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 18px 10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700}
+.mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--br2),var(--br));display:grid;place-items:center;color:#fff;font:italic 800 20px/1 system-ui}
+.brand small{color:var(--mu);font-weight:600}
+main{max-width:960px;margin:0 auto;padding:8px 18px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:var(--sh);margin-bottom:18px}
+h1{font-size:1.5rem;line-height:1.2;margin:0 0 6px}h2{font-size:1.1rem;margin:0 0 4px}
+.sub{color:var(--mu);margin:0 0 16px;font-size:.95rem}
+label{display:block;font-size:.82rem;font-weight:600;margin:12px 0 5px}
+input{width:100%;font:inherit;color:var(--tx);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px 13px;outline:none}
+input:focus,button:focus-visible{outline:3px solid rgba(56,212,255,.5);outline-offset:2px}
+.btn{border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--br),#0a5fe0);cursor:pointer}
+.btn:disabled{opacity:.55;cursor:default}
+.ghost{background:none;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:8px 12px;font:inherit;font-weight:600;font-size:.85rem;cursor:pointer}
+.ghost.danger{color:var(--err)}
+.tabs{display:inline-flex;gap:4px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.tabs button{border:0;background:none;color:var(--mu);font:inherit;font-weight:600;padding:8px 14px;border-radius:9px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--br);color:#fff}
+.err{min-height:1.3em;margin:10px 0 0;color:var(--err);font-size:.9rem}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.stat b{display:block;font-size:1.6rem}.stat span{color:var(--mu);font-size:.82rem}
+.new{display:flex;gap:10px;flex-wrap:wrap}.new input{flex:1;min-width:180px}
+.key{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.key:first-child{border-top:0}
+.key .n{font-weight:700}
+.key code,.reveal code,pre{font:.82rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.meta{color:var(--mu);font-size:.82rem}
+.pill{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(46,204,143,.15);color:var(--ok);margin-left:6px}
+.pill.off{background:rgba(255,123,123,.15);color:var(--err)}
+.reveal{border:1px solid var(--warn);border-radius:14px;padding:14px;margin-top:14px}
+.reveal p{margin:0 0 8px;font-size:.9rem;color:var(--warn);font-weight:600}
+.reveal code{display:block;word-break:break-all;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+pre{margin:0;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;white-space:pre}
+table{width:100%;border-collapse:collapse;font-size:.86rem}
+.tw{overflow-x:auto}td,th{padding:8px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mu);font-weight:600}
+ol.steps{margin:0 0 14px;padding-left:20px;color:var(--mu)}ol.steps b{color:var(--tx)}
+[hidden]{display:none!important}
+@media (max-width:560px){.stats{grid-template-columns:1fr 1fr 1fr;gap:8px}.stat b{font-size:1.25rem}.key{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">S</span><span>S-Chat <small>Developers</small></span></div>
+  <div id="who" hidden><span class="meta" id="email"></span> <button class="ghost" id="out">Sign out</button></div>
+</header>
+
+<main>
+  <!-- Signed out -->
+  <section id="auth" class="card" style="max-width:440px;margin:24px auto">
+    <h1>Add S-Chat verification to your app</h1>
+    <p class="sub">One-time codes delivered straight to your users&rsquo; S-Chat inbox. Create a free developer account to get an API key.</p>
+    <div class="tabs" role="tablist"><button role="tab" id="tIn" aria-selected="true">Sign in</button><button role="tab" id="tUp" aria-selected="false">Create account</button></div>
+    <form id="f" novalidate>
+      <div id="nameRow" hidden><label for="name">Name or company</label><input id="name" autocomplete="organization" maxlength="80"></div>
+      <label for="em">Email</label><input id="em" type="email" autocomplete="email" maxlength="255">
+      <label for="pw">Password <span class="meta" id="pwHint"></span></label><input id="pw" type="password" autocomplete="current-password" maxlength="72">
+      <p class="err" id="ae" role="alert"></p>
+      <button class="btn" id="go" style="width:100%;margin-top:6px">Sign in</button>
+    </form>
+  </section>
+
+  <!-- Dashboard -->
+  <div id="dash" hidden>
+    <div class="stats">
+      <div class="stat"><b id="sKeys">0</b><span>Active keys</span></div>
+      <div class="stat"><b id="sSent">0</b><span>Codes sent (24h)</span></div>
+      <div class="stat"><b id="sOk">0</b><span>Verified (24h)</span></div>
+    </div>
+
+    <section class="card">
+      <h2>API keys</h2>
+      <p class="sub">Each key has an app name. Your users see it in the message: &ldquo;<i>Your App</i> is verifying it&rsquo;s you.&rdquo;</p>
+      <div class="new"><input id="app" placeholder="App name, e.g. Acme Pay" maxlength="40" aria-label="App name"><button class="btn" id="mk">Create key</button></div>
+      <p class="err" id="ke" role="alert"></p>
+      <div class="reveal" id="rv" hidden>
+        <p>Copy this key now. For your security it won&rsquo;t be shown again.</p>
+        <code id="rvKey"></code><button class="ghost" id="cp">Copy key</button>
+      </div>
+      <div id="keys" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card">
+      <h2>Quickstart</h2>
+      <p class="sub">Call the API from your <b>server</b> only. Never put a key in a website or mobile app.</p>
+      <ol class="steps"><li><b>Ask</b> the user for their S-Chat username.</li><li><b>Send</b> &mdash; we DM them a 6-digit code from <i>S-Chat Verify</i>.</li><li>The user <b>types the code</b> into your app.</li><li><b>Verify</b> it from your server. You get a stable, app-specific user ID.</li></ol>
+      <div class="tabs" role="tablist"><button role="tab" id="qC" aria-selected="true">cURL</button><button role="tab" id="qN" aria-selected="false">Node.js</button></div>
+      <pre id="code"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Responses</h2>
+      <div class="tw"><table>
+        <tr><th>Endpoint</th><th>Result</th></tr>
+        <tr><td><code>POST /v1/otp/send</code><br><span class="meta">{user, purpose?}</span></td><td><code>200</code> {requestId, expiresInSeconds}</td></tr>
+        <tr><td><code>POST /v1/otp/verify</code><br><span class="meta">{requestId, code}</span></td><td><code>200</code> {valid: true, sub, username, purpose}<br>or {valid: false, reason: invalid_code | expired | already_used | too_many_attempts | not_found, attemptsLeft?}</td></tr>
+        <tr><td>Errors</td><td><code>401 invalid_api_key</code> &middot; <code>404 user_not_found</code> (no S-Chat account: offer sign-up or another method) &middot; <code>403 user_unavailable</code> (person blocked S-Chat Verify) &middot; <code>429 cooldown | user_rate_limited | daily_limit_reached | rate_limited</code> &middot; <code>503 delivery_unavailable</code></td></tr>
+      </table></div>
+      <p class="meta" style="margin-top:12px">Codes last 5 minutes and allow 5 attempts. After use or expiry the code is wiped from the person&rsquo;s chat. New keys start with a daily send limit; contact us to raise it.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ---- Configure for your deployment ---- */
+const DEV_CONFIG = { apiBase: "https://s-chat-u8fs.onrender.com/api" };   // your backend, including /api
+
+(() => {
+  const $ = (s) => document.querySelector(s), API = DEV_CONFIG.apiBase.replace(/\/+$/, "");
+  let mode = "in", token = null, qt = "c", timer = null;
+  try { token = sessionStorage.getItem("sc_dev"); } catch {}
+
+  async function api(path, method, body) {
+    let r, d = null;
+    try {
+      r = await fetch(API + path, { method: method || "GET", headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: "Bearer " + token } : {}), body: body ? JSON.stringify(body) : undefined });
+    } catch { throw new Error("Can’t reach the server. Check your connection."); }
+    if (r.status === 204) return null;
+    try { d = await r.json(); } catch {}
+    if (r.status === 401 && token && path !== "/dev/auth/login") { signOut(); throw new Error("Your session expired. Please sign in again."); }
+    if (!r.ok) throw new Error((d && d.messages && d.messages[0]) || (d && d.message) || "Something went wrong. Please try again.");
+    return d;
+  }
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const when = (iso) => iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never";
+
+  function setMode(m) {
+    mode = m;
+    $("#tIn").setAttribute("aria-selected", m === "in"); $("#tUp").setAttribute("aria-selected", m === "up");
+    $("#nameRow").hidden = m === "in"; $("#go").textContent = m === "in" ? "Sign in" : "Create account";
+    $("#pwHint").textContent = m === "up" ? "(10+ characters, letters and numbers)" : "";
+    $("#pw").autocomplete = m === "in" ? "current-password" : "new-password"; $("#ae").textContent = "";
+  }
+  $("#tIn").onclick = () => setMode("in"); $("#tUp").onclick = () => setMode("up");
+
+  $("#f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = $("#em").value.trim(), password = $("#pw").value, name = $("#name").value.trim();
+    if (!email || !password || (mode === "up" && !name)) return ($("#ae").textContent = "Please fill in every field.");
+    $("#go").disabled = true; $("#ae").textContent = "";
+    try {
+      token = null;
+      const s = await api(mode === "in" ? "/dev/auth/login" : "/dev/auth/signup", "POST", mode === "in" ? { email, password } : { email, password, name });
+      token = s.token; try { sessionStorage.setItem("sc_dev", token); } catch {}
+      $("#pw").value = ""; start(s.developer);
+    } catch (err) { $("#ae").textContent = err.message; }
+    $("#go").disabled = false;
+  });
+
+  function start(dev) {
+    $("#auth").hidden = true; $("#dash").hidden = false; $("#who").hidden = false;
+    $("#email").textContent = dev.email; loadKeys(); drawCode();
+  }
+  function signOut() {
+    token = null; try { sessionStorage.removeItem("sc_dev"); } catch {}
+    $("#dash").hidden = true; $("#who").hidden = true; $("#auth").hidden = false; $("#rv").hidden = true;
+  }
+  $("#out").onclick = signOut;
+
+  async function loadKeys() {
+    try {
+      const list = await api("/dev/keys"), box = $("#keys"); box.textContent = "";
+      const active = list.filter((k) => !k.revokedAt);
+      $("#sKeys").textContent = active.length;
+      $("#sSent").textContent = active.reduce((a, k) => a + k.sent24h, 0);
+      $("#sOk").textContent = active.reduce((a, k) => a + k.verified24h, 0);
+      if (!list.length) box.appendChild(el("p", "meta", "No keys yet. Create your first one above."));
+      list.forEach((k) => {
+        const row = el("div", "key"), left = el("div"), top = el("div", "n", k.appName);
+        top.appendChild(el("span", "pill" + (k.revokedAt ? " off" : ""), k.revokedAt ? "Revoked" : "Active"));
+        left.appendChild(top);
+        left.appendChild(el("code", "meta", k.prefix + "••••••••••••••••"));
+        left.appendChild(el("div", "meta", "Created " + when(k.createdAt) + " · last used " + when(k.lastUsedAt)));
+        left.appendChild(el("div", "meta", k.sent24h + " / " + k.dailyLimit + " codes today · " + k.verified24h + " verified · " + k.sent30d + " sent in 30 days"));
+        row.appendChild(left);
+        if (!k.revokedAt) {
+          const b = el("button", "ghost danger", "Revoke");
+          b.onclick = () => {
+            if (b.dataset.arm) { b.disabled = true; api("/dev/keys/" + k.id, "DELETE").then(loadKeys).catch((e) => { $("#ke").textContent = e.message; b.disabled = false; }); return; }
+            b.dataset.arm = 1; b.textContent = "Tap again to confirm"; setTimeout(() => { delete b.dataset.arm; b.textContent = "Revoke"; }, 4000);
+          };
+          row.appendChild(b);
+        }
+        box.appendChild(row);
+      });
+    } catch (e) { $("#ke").textContent = e.message; }
+  }
+
+  $("#mk").onclick = async () => {
+    const appName = $("#app").value.trim(); $("#ke").textContent = "";
+    if (!appName) return ($("#ke").textContent = "Enter an app name first.");
+    $("#mk").disabled = true;
+    try {
+      const r = await api("/dev/keys", "POST", { appName });
+      $("#rvKey").textContent = r.key; $("#rv").hidden = false; $("#app").value = ""; loadKeys();
+    } catch (e) { $("#ke").textContent = e.message; }
+    $("#mk").disabled = false;
+  };
+  $("#cp").onclick = async () => {
+    try { await navigator.clipboard.writeText($("#rvKey").textContent); $("#cp").textContent = "Copied ✓"; }
+    catch { $("#cp").textContent = "Select the key and copy it manually"; }
+    clearTimeout(timer); timer = setTimeout(() => ($("#cp").textContent = "Copy key"), 2500);
+  };
+
+  function drawCode() {
+    $("#qC").setAttribute("aria-selected", qt === "c"); $("#qN").setAttribute("aria-selected", qt === "n");
+    const A = API;
+    $("#code").textContent = qt === "c"
+? `# 1) Send a code to the user's S-Chat inbox
+curl -X POST ${A}/v1/otp/send \\
+  -H "Authorization: Bearer $SCHAT_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"user":"alice","purpose":"login"}'
+
+# 2) Check the code the user typed
+curl -X POST ${A}/v1/otp/verify \\
+  -H "Authorization: Bearer $SCHAT_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"requestId":"<requestId from step 1>","code":"123456"}'`
+: `const call = (path, body) =>
+  fetch("${A}/v1/otp/" + path, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + process.env.SCHAT_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then((r) => r.json());
+
+// 1) the user gives you their S-Chat username
+const sent = await call("send", { user: "alice", purpose: "login" });
+if (sent.error === "user_not_found") { /* offer sign-up or another method */ }
+
+// 2) later, check the code they typed
+const res = await call("verify", { requestId: sent.requestId, code });
+if (res.valid) { /* res.sub = stable ID for this person in YOUR app */ }`;
+  }
+  $("#qC").onclick = () => { qt = "c"; drawCode(); }; $("#qN").onclick = () => { qt = "n"; drawCode(); };
+
+  setMode("in");
+  if (token) api("/dev/me").then(start).catch(() => signOut());
+})();
+</script>
+</body>
+</html>

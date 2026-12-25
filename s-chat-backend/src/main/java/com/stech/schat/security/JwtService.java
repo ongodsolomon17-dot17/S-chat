@@ -23,7 +23,7 @@ public class JwtService {
             @Value("${app.jwt.access-ttl-minutes:15}") long accessTtlMinutes,
             @Value("${app.jwt.refresh-ttl-days:7}") long refreshTtlDays
     ) {
-        if (secret == null || secret.length() < 32) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             // Fail fast on boot rather than silently signing tokens with a weak key
             throw new IllegalStateException(
                     "app.jwt.secret must be set and at least 32 characters. " +
@@ -70,6 +70,32 @@ public class JwtService {
                 .claim("type", "ws")
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + 30_000))
+                .id(UUID.randomUUID().toString())
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** Token for the developer portal only. Carries ROLE_DEVELOPER; it cannot call any end-user endpoint. */
+    public String generateDeveloperToken(UUID developerId, long ttlSeconds) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(developerId.toString())
+                .claim("type", "dev")
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + ttlSeconds * 1000))
+                .id(UUID.randomUUID().toString())
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** Short-lived proof that an OTP was verified. Only OtpService accepts it; JwtAuthFilter ignores any non-"access" type. */
+    public String generateOtpToken(UUID otpRequestId, long ttlSeconds) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(otpRequestId.toString())
+                .claim("type", "otp")
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + ttlSeconds * 1000))
                 .id(UUID.randomUUID().toString())
                 .signWith(signingKey)
                 .compact();

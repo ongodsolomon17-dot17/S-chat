@@ -41,4 +41,13 @@ public class TwilioSmsSender implements RecoverySender {
         form.put("Body", appName + " code: " + code + ". It expires in " + ttlMinutes + " minutes. Do not share it with anyone.");
         twilio.sendMessage(form);
     }
+
+    @Override
+    public void sendOtp(String destination, String code, String purpose, int ttlMinutes) throws Exception {
+        Map<String, String> form = new LinkedHashMap<>();
+        form.put("To", destination);
+        if (!messagingServiceSid.isBlank()) form.put("MessagingServiceSid", messagingServiceSid); else form.put("From", from);
+        form.put("Body", appName + " verification code: " + code + ". It expires in " + ttlMinutes + " minutes. Never share it.");
+        twilio.sendMessage(form);
+    }
 }

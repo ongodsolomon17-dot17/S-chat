@@ -27,6 +27,10 @@ public class SecurityConfig {
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
 
+    // Origin(s) where the stand-alone OTP page is hosted (comma-separated). Empty = same origins as the app only.
+    @Value("${app.otp.ui-origins:}")
+    private String otpUiOrigins;
+
     private final JwtAuthFilter jwtAuthFilter;
     private final JsonAuthenticationEntryPoint jsonAuthenticationEntryPoint;
 
@@ -62,13 +66,17 @@ public class SecurityConfig {
                     .requestMatchers("/api/auth/ws-ticket").authenticated()
                     .requestMatchers("/api/auth/**").permitAll()
                     .requestMatchers("/api/public/**").permitAll()
+                    .requestMatchers("/api/otp/**").permitAll() // rate-limited in OtpController; /introspect needs an API key
                     .requestMatchers("/actuator/health").permitAll()
                     // The WS handshake can't carry an Authorization header from a browser —
                     // JwtHandshakeInterceptor validates the token (passed as a query param) itself.
                     .requestMatchers("/ws/**").permitAll()
+                    .requestMatchers("/api/dev/auth/**").permitAll()
+                    .requestMatchers("/api/dev/**").hasRole("DEVELOPER")
+                    .requestMatchers("/api/v1/**").permitAll() // developer API: authenticated by API key inside the controller
                     .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPERADMIN")
                     .requestMatchers("/api/superadmin/**").hasRole("SUPERADMIN")
-                    .anyRequest().authenticated()
+                    .anyRequest().hasAnyRole("USER", "ADMIN", "SUPERADMIN") // developer tokens never reach end-user endpoints
             )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
@@ -77,7 +85,7 @@ public class SecurityConfig {
 
     private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(allowedOrigins.split(",")).stream()
+        config.setAllowedOrigins(List.of((allowedOrigins + "," + otpUiOrigins).split(",")).stream()
                 .map(String::trim)
                 .filter(origin -> !origin.isBlank())
                 .toList());

@@ -50,6 +50,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
                     var auth = new UsernamePasswordAuthenticationToken(userId, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(auth);
+                } else if ("dev".equals(claims.get("type", String.class))) {
+                    var devAuth = new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
+                            List.of(new SimpleGrantedAuthority("ROLE_DEVELOPER")));
+                    SecurityContextHolder.getContext().setAuthentication(devAuth);
                 } else {
                     request.setAttribute(AUTH_FAILURE_REASON_ATTR, "Invalid access token");
                 }
