@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public class DeveloperService {
 
     public record KeyView(UUID id, String appName, String prefix, Instant createdAt, Instant lastUsedAt,
-                          Instant revokedAt, int dailyLimit, long sent24h, long verified24h, long sent30d) {}
+                          Instant revokedAt, int dailyLimit, long sent24h, long verified24h, long sent30d, boolean sandbox) {}
     public record CreatedKey(String key, KeyView view) {}
     public record Session(String token, long expiresInSeconds, Map<String, Object> developer) {}
 
@@ -40,6 +40,9 @@ public class DeveloperService {
     private final DmOtpRequestRepository requests;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
+    @org.springframework.beans.factory.annotation.Autowired
+    private DeveloperEmailService emailService;
+
     private final String dummyHash;
     private final long tokenTtlMinutes;
     private final int maxKeys, defaultDailyLimit;
@@ -66,6 +69,11 @@ public class DeveloperService {
         String e = email.trim().toLowerCase();
         if (developers.existsByEmailIgnoreCase(e)) throw new IllegalArgumentException("A developer account with that email already exists");
         Developer d = developers.save(Developer.builder().email(e).passwordHash(encoder.encode(password)).displayName(name.trim()).build());
+        final String signedUpEmail = d.getEmail();
+        if (emailService != null) org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { emailService.sendVerification(signedUpEmail); }
+                });
         return session(d);
     }
 
@@ -79,6 +87,9 @@ public class DeveloperService {
         }
         boolean locked = d.getLockedUntil() != null && d.getLockedUntil().isAfter(Instant.now());
         boolean ok = encoder.matches(password, d.getPasswordHash());
+        if (ok && !locked && !d.isEnabled()) {
+            throw new InvalidCredentialsException("This developer account is suspended" + (d.getSuspendedReason() == null ? "." : ": " + d.getSuspendedReason()));
+        }
         if (locked || !d.isEnabled() || !ok) {
             if (!ok && !locked) {
                 d.setFailedLoginAttempts(d.getFailedLoginAttempts() + 1);
@@ -106,7 +117,14 @@ public class DeveloperService {
     }
 
     @Transactional
-    public CreatedKey createKey(UUID developerId, String appName) {
+    public CreatedKey createKey(UUID developerId, String appName) { return createKey(developerId, appName, false); }
+
+    @Transactional
+    public CreatedKey createKey(UUID developerId, String appName, boolean sandbox) {
+        Developer owner = developers.findById(developerId).orElseThrow(() -> new InvalidCredentialsException("Session expired"));
+        if (!sandbox && emailService != null && emailService.enforced() && !owner.isEmailVerified()) { // test keys never reach real people, so they're allowed before verification
+            throw new IllegalArgumentException("Verify your email address first. We sent you a 6-digit code.");
+        }
         String name = appName == null ? "" : appName.trim();
         if (!APP_NAME.matcher(name).matches()) throw new IllegalArgumentException("App name must be 2-40 characters (letters, numbers, spaces, . _ & ' -)");
         String lower = name.toLowerCase();
@@ -116,9 +134,9 @@ public class DeveloperService {
         }
         byte[] raw = new byte[24];
         random.nextBytes(raw);
-        String secret = "schat_sk_" + Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        String secret = (sandbox ? "schat_sk_test_" : "schat_sk_") + Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         OtpApiKey k = keys.save(OtpApiKey.builder().developerId(developerId).appName(name)
-                .keyPrefix(secret.substring(0, 13)).keyHash(sha256Hex(secret)).dailyLimit(defaultDailyLimit).build());
+                .keyPrefix(secret.substring(0, sandbox ? 18 : 13)).keyHash(sha256Hex(secret)).dailyLimit(sandbox ? 1000 : defaultDailyLimit).sandbox(sandbox).build());
         return new CreatedKey(secret, view(k));
     }
 
@@ -151,7 +169,7 @@ public class DeveloperService {
                 k.getDailyLimit(),
                 requests.countByApiKeyIdAndCreatedAtAfter(k.getId(), now.minus(Duration.ofHours(24))),
                 requests.countByApiKeyIdAndVerifiedAtAfter(k.getId(), now.minus(Duration.ofHours(24))),
-                requests.countByApiKeyIdAndCreatedAtAfter(k.getId(), now.minus(Duration.ofDays(30))));
+                requests.countByApiKeyIdAndCreatedAtAfter(k.getId(), now.minus(Duration.ofDays(30))), k.isSandbox());
     }
 
     private Session session(Developer d) {
@@ -160,7 +178,7 @@ public class DeveloperService {
     }
 
     private static Map<String, Object> profile(Developer d) {
-        return Map.of("id", d.getId().toString(), "email", d.getEmail(), "name", d.getDisplayName());
+        return Map.of("id", d.getId().toString(), "email", d.getEmail(), "name", d.getDisplayName(), "emailVerified", d.isEmailVerified());
     }
 
     static String sha256Hex(String s) {

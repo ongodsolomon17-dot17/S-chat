@@ -70,6 +70,8 @@ public class ChatService {
     // Field-injected so the constructor stays unchanged.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private SystemSender systemSender;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WebPushService webPush;
 
     public ChatService(ChatMessageRepository chatMessageRepository,
                         MessageReactionRepository messageReactionRepository,
@@ -92,6 +94,19 @@ public class ChatService {
     @Transactional
     public ChatMessageDto sendMessage(UUID senderId, UUID receiverId, String content, String attachmentUrl,
                                        UUID replyToMessageId, UUID replyToStatusId) {
+        return sendMessage(senderId, receiverId, content, attachmentUrl, replyToMessageId, replyToStatusId, null);
+    }
+
+    /** Id of the message this client id already produced, if any (so a retried send is acknowledged instead of duplicated). */
+    @Transactional(readOnly = true)
+    public java.util.Optional<UUID> findIdByClientMessageId(UUID senderId, String clientMessageId) {
+        if (clientMessageId == null || clientMessageId.isBlank()) return java.util.Optional.empty();
+        return chatMessageRepository.findBySenderIdAndClientMsgId(senderId, clientMessageId).map(ChatMessage::getId);
+    }
+
+    @Transactional
+    public ChatMessageDto sendMessage(UUID senderId, UUID receiverId, String content, String attachmentUrl,
+                                       UUID replyToMessageId, UUID replyToStatusId, String clientMessageId) {
         // Only friends can message each other — this is enforced here, not just in the UI,
         // since the WebSocket handler, the status-reply flow, and any REST fallback all
         // funnel through this method.
@@ -131,6 +146,7 @@ public class ChatService {
                 .attachmentUrl(attachmentUrl)
                 .replyToMessageId(replyToMessageId)
                 .replyToStatusId(replyToStatusId)
+                .clientMsgId(clientMessageId)
                 .build();
 
         chatMessageRepository.save(message);
@@ -152,7 +168,14 @@ public class ChatService {
      */
     public void pushToOtherParticipant(ChatMessageDto dto, UUID actingUserId) {
         UUID recipient = dto.senderId().equals(actingUserId) ? dto.receiverId() : dto.senderId();
-        if (!sessionRegistry.isOnline(recipient)) return;
+        if (!sessionRegistry.isOnline(recipient)) {
+            // Offline: a closed-app notification, if Web Push is configured. It never blocks or fails the send.
+            if (webPush != null && dto.senderId().equals(actingUserId)) {
+                try { webPush.notifyNewMessage(recipient, actingUserId, dto.attachmentUrl() == null ? dto.content() : null); }
+                catch (RuntimeException ignored) { /* notifications are best-effort */ }
+            }
+            return;
+        }
         markDelivered(dto.id());
         if (dto.senderId().equals(actingUserId)) {
             Map<String, Object> receipt = new HashMap<>();

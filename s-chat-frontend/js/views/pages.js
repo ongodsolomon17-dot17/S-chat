@@ -9,6 +9,8 @@ import * as calls from "../core/calls.js";
 import { mainEl } from "./shell.js";
 import { installState, promptInstall, showInstallHelp } from "../core/install.js";
 import { phoneFieldHtml, readPhone } from "./phone-field.js";
+import { paintDevices, paintApps, paintAuthenticator, paintNotifications } from "./devices.js";
+import { paintPlatform, paintDevelopers, paintSetup, setupAlert } from "./superadmin.js";
 
 const page = (inner) => mount(mainEl(), html`<div class="page-wrap"><div class="page">${inner}</div></div>`);
 const nameOf = (id) => (id === state.me.id ? "You" : state.chats.get(id)?.user.username || "Unknown user");
@@ -93,6 +95,11 @@ export function renderSettings({ onLogout }) {
 
     <div class="card" id="app-card"><h3>Get the app</h3><p class="small muted">Install ${appName()} on this device — it opens full-screen with its own icon, like a normal app.</p><div id="app-card-body"></div></div>
 
+    <div class="card" id="notif-card" style="display:none"><h3>Notifications</h3><div id="notif-body"></div></div>
+    <div class="card" id="auth-app-card" style="display:none"><h3>Authenticator app</h3><div id="auth-app-body"></div></div>
+    <div class="card"><h3>Devices</h3><div id="devices-body">${spinnerBlock()}</div></div>
+    <div class="card"><h3>Connected apps</h3><div id="apps-body">${spinnerBlock()}</div></div>
+
     <div class="card"><h3>Legal</h3><p class="small muted">You accepted Terms version <b>${me.termsVersion || "—"}</b> and Privacy Policy version <b>${me.privacyVersion || "—"}</b>.</p><a href="/terms" data-link>Terms and Conditions</a> · <a href="/privacy" data-link>Privacy Policy</a></div>
 
     <div class="card"><button class="btn secondary" id="logout">${icon("logout")} Sign out</button></div>
@@ -126,6 +133,7 @@ export function renderSettings({ onLogout }) {
     try { await api("/account/password", { method: "POST", body: { currentPassword: cur, newPassword: nw } }); toast("Password changed. Please sign in again.", "success"); await onLogout(); }
     catch (err) { $("#pw-alert").innerHTML = `<div class="alert error">${esc(err.message)}</div>`; b.disabled = false; }
   });
+  paintNotifications(); paintAuthenticator(); paintDevices(); paintApps();
   $("#logout").addEventListener("click", () => onLogout());
   $("#del").addEventListener("click", () => {
     const m = openModal({ title: "Delete your account?", body: html`<p>This will remove your profile and sign you out everywhere. Type <b>DELETE</b> to confirm.</p><input class="input" id="del-confirm" autocomplete="off" aria-label="Type DELETE to confirm">`, footer: html`<button class="btn secondary" data-close>Cancel</button><button class="btn danger" id="del-go" disabled>Delete account</button>` });
@@ -153,5 +161,18 @@ export async function renderAdmin() {
       $$("[data-sus]", $("#adm")).forEach((b) => b.addEventListener("click", async () => { if (!(await confirmDialog({ title: "Suspend this user?", message: "They will be signed out and unable to sign in until restored.", confirmText: "Suspend", danger: true }))) return; try { await api(`/admin/users/${b.dataset.sus}/suspend`, { method: "POST" }); toast("User suspended", "success"); } catch (e) { toast(e.message, "error"); } }));
     } catch (e) { if ($("#adm")) $("#adm").innerHTML = `<div class="alert error">${esc(e.message)}</div>`; }
   };
+  if (state.me.role === "SUPERADMIN") {
+    // Super admins get a second tab for platform feature switches.
+    const bar = document.createElement("div"); bar.className = "tabs"; bar.style.padding = "0 0 12px";
+    bar.innerHTML = '<button class="tab active" data-m="reports">Reports</button><button class="tab" data-m="setup">Setup</button><button class="tab" data-m="developers">Developers</button><button class="tab" data-m="platform">Platform settings</button>';
+    $("#adm").before(bar);
+    setupAlert(bar, $("#adm"), () => bar.querySelector('[data-m="setup"]').click());
+    bar.addEventListener("click", (e) => {
+      const m = e.target.dataset?.m; if (!m) return;
+      $$(".tab", bar).forEach((t) => t.classList.toggle("active", t.dataset.m === m));
+      $("#setup-banner")?.style.setProperty("display", m === "setup" ? "none" : "");
+      if (m === "platform") paintPlatform($("#adm")); else if (m === "setup") paintSetup($("#adm")); else if (m === "developers") paintDevelopers($("#adm")); else { mount($("#adm"), spinnerBlock()); load(); }
+    });
+  }
   load();
 }

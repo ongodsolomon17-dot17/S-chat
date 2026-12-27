@@ -59,19 +59,33 @@ public class ResendEmailSender implements RecoverySender {
 
     @Override
     public void sendOtp(String destination, String code, String purpose, int ttlMinutes) throws Exception {
-        String text = "Your " + appName + " verification code is " + code + ".\n\nIt expires in " + ttlMinutes
+        boolean reset = purpose != null && purpose.contains("reset");
+        String what = reset ? "password reset code" : "verification code";
+        String text = "Your " + appName + " " + what + " is " + code + ".\n\nIt expires in " + ttlMinutes
                 + " minutes. If you did not request it, you can ignore this email.";
         String htmlBody = "<div style=\"font-family:Arial,sans-serif;max-width:480px;margin:auto\">"
-                + "<h2>" + appName + " verification</h2><p>Your verification code:</p>"
+                + "<h2>" + appName + (reset ? " password reset" : " verification") + "</h2><p>Your " + what + ":</p>"
                 + "<p style=\"font-size:32px;letter-spacing:6px;font-weight:bold\">" + code + "</p>"
                 + "<p>It expires in " + ttlMinutes + " minutes.</p>"
                 + "<p style=\"color:#666\">If you did not request this, you can ignore this email.</p></div>";
         ObjectNode body = mapper.createObjectNode();
         body.put("from", from);
         body.putArray("to").add(destination);
-        body.put("subject", "Your " + appName + " verification code");
+        body.put("subject", "Your " + appName + " " + what);
         body.put("html", htmlBody);
         body.put("text", text);
+        post(body);
+    }
+
+    @Override
+    public void sendNotice(String destination, String subject, String text) throws Exception {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("from", from);
+        body.putArray("to").add(destination);
+        body.put("subject", subject);
+        body.put("text", text);
+        body.put("html", "<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto\"><p>"
+                + text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>") + "</p></div>");
         post(body);
     }
 

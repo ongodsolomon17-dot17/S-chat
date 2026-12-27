@@ -84,6 +84,11 @@ export function upload(path, file, onProgress, fields = {}, retried = false) {
 
 export async function login(usernameOrEmail, password) {
   const r = await api("/auth/login", { method: "POST", body: { usernameOrEmail, password }, auth: false });
+  if (r.twoFactorRequired) return r; // password was right; the authenticator-app code is still needed (no session yet)
+  Session.set(r.accessToken); return r;
+}
+export async function verifyTwoFactor(challengeToken, code) {
+  const r = await api("/auth/2fa/verify", { method: "POST", body: { challengeToken, code }, auth: false });
   Session.set(r.accessToken); return r;
 }
 export async function signup(payload) {

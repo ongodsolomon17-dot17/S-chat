@@ -18,6 +18,7 @@ public interface DmOtpRequestRepository extends JpaRepository<DmOtpRequest, UUID
     long countByApiKeyIdAndCreatedAtAfter(UUID apiKeyId, Instant after);
     long countByApiKeyIdAndVerifiedAtAfter(UUID apiKeyId, Instant after);
     long countByUserIdAndCreatedAtAfter(UUID userId, Instant after);
+    long countByDeveloperIdAndCreatedAtAfter(UUID developerId, Instant after);
     Optional<DmOtpRequest> findFirstByApiKeyIdAndUserIdOrderByCreatedAtDesc(UUID apiKeyId, UUID userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface DeveloperRepository extends JpaRepository<Developer, UUID> {
     Optional<Developer> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
+    org.springframework.data.domain.Page<Developer> findByEmailContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(
+            String email, String name, org.springframework.data.domain.Pageable pageable);
 }

@@ -21,6 +21,14 @@ public class Developer {
     @Column(nullable = false)
     @Builder.Default
     private boolean enabled = true;
+    @Column(name = "tokens_valid_after")
+    private Instant tokensValidAfter;
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+    @Column(name = "suspended_reason", length = 200)
+    private String suspendedReason;
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts;
     @Column(name = "locked_until")

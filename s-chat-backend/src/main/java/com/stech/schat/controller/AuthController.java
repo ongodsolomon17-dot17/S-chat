@@ -90,14 +90,30 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         enforceRateLimit(http);
-        return withRefreshCookie(authService.login(request));
+        try {
+            return withRefreshCookie(authService.login(request));
+        } catch (com.stech.schat.exception.TwoFactorRequiredException e) {
+            // Password was correct; the client must now ask for the authenticator-app code.
+            return ResponseEntity.ok().header("Cache-Control", "no-store")
+                    .body(java.util.Map.of("twoFactorRequired", true, "challengeToken", e.getChallengeToken()));
+        }
+    }
+
+    public record TwoFactorLoginRequest(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 2048) String challengeToken,
+                                        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 20) String code) {}
+
+    @PostMapping("/2fa/verify")
+    public ResponseEntity<AuthResponse> verifyTwoFactor(@Valid @RequestBody TwoFactorLoginRequest request, HttpServletRequest http) {
+        enforceRateLimit(http);
+        return withRefreshCookie(authService.completeTwoFactorLogin(request.challengeToken(), request.code()));
     }
 
     private ResponseEntity<AuthResponse> withRefreshCookie(AuthResponse response) {
         // Refresh tokens are HttpOnly and never exposed to JavaScript/localStorage.
         String refreshToken = response.refreshToken();
+        if (refreshToken == null) return ResponseEntity.ok(response); // grace window: keep the cookie the browser already has
         return ResponseEntity.ok()
                 .header("Set-Cookie", refreshCookie(refreshToken).toString())
                 .body(response);

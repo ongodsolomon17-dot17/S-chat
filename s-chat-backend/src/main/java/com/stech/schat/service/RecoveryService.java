@@ -61,6 +61,10 @@ public class RecoveryService {
             new ArrayBlockingQueue<>(100), r -> { Thread t = new Thread(r, "recovery-sender"); t.setDaemon(true); return t; },
             new ThreadPoolExecutor.DiscardPolicy());
 
+    // Field-injected so this class's constructor stays unchanged.
+    @org.springframework.beans.factory.annotation.Autowired
+    private SessionService sessions;
+
     public RecoveryService(UserRepository userRepository, AccountRecoveryRequestRepository repository,
                            PasswordEncoder passwordEncoder, List<RecoverySender> allSenders,
                            @Value("${app.jwt.secret}") String jwtSecret,
@@ -140,6 +144,7 @@ public class RecoveryService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setRefreshTokenVersion(user.getRefreshTokenVersion() + 1); // sign out everywhere
+        sessions.revokeAll(user.getId(), "password_reset");
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         userRepository.save(user);

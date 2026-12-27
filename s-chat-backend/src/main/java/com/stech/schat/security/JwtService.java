@@ -59,6 +59,36 @@ public class JwtService {
                 .compact();
     }
 
+    /** Access token bound to a device session (sid), so that session can be revoked immediately. */
+    public String generateAccessToken(UUID userId, String username, String role, UUID sessionId) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(userId.toString())
+                .claim("username", username)
+                .claim("role", role)
+                .claim("type", "access")
+                .claim("sid", sessionId.toString())
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + accessTokenTtlMs))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** Refresh token with a session id and a unique jti; the jti rotates on every refresh. */
+    public String generateRefreshToken(UUID userId, long refreshTokenVersion, UUID sessionId, String jti) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(userId.toString())
+                .claim("type", "refresh")
+                .claim("ver", refreshTokenVersion)
+                .claim("sid", sessionId.toString())
+                .id(jti)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + refreshTokenTtlMs))
+                .signWith(signingKey)
+                .compact();
+    }
+
     public long getAccessTokenTtlSeconds() {
         return accessTokenTtlMs / 1000;
     }
@@ -81,6 +111,19 @@ public class JwtService {
         return Jwts.builder()
                 .subject(developerId.toString())
                 .claim("type", "dev")
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + ttlSeconds * 1000))
+                .id(UUID.randomUUID().toString())
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** Proof that the password step succeeded; only good for completing the authenticator-app step. */
+    public String generateTwoFactorChallenge(UUID userId, long ttlSeconds) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(userId.toString())
+                .claim("type", "2fa")
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + ttlSeconds * 1000))
                 .id(UUID.randomUUID().toString())

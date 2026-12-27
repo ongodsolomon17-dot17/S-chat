@@ -62,6 +62,7 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     access-ttl-minutes: ${JWT_ACCESS_TTL_MIN:15}
+    session-max-days: ${JWT_SESSION_MAX_DAYS:90}   # absolute cap on a device session, even with constant use
     refresh-ttl-days: ${JWT_REFRESH_TTL_DAYS:7}
   cors:
     # Comma-separated, no trailing slash, e.g. https://chat.example.com,https://my-app.vercel.app
@@ -78,7 +79,13 @@ app:
     privacy-version: ${PRIVACY_VERSION:2026-11-19}
   chat:
     edit-window-minutes: ${MESSAGE_EDIT_WINDOW_MIN:15}
+  push:                                       # Web Push (closed-app notifications). Leave blank to keep it OFF.
+    vapid-public: ${PUSH_VAPID_PUBLIC:}
+    vapid-private: ${PUSH_VAPID_PRIVATE:}
+    subject: ${PUSH_SUBJECT:}                  # contact URL or mailto:; defaults to your first https frontend origin
+    show-preview: ${PUSH_SHOW_PREVIEW:false}   # true puts the first 80 characters of the message in the notification
   auth:
+    totp-key: ${AUTH_TOTP_KEY:}              # encrypts authenticator-app seeds in the DB (openssl rand -base64 48); falls back to JWT_SECRET
     cookie:
       same-site: ${AUTH_COOKIE_SAMESITE:None}   # None (cross-site, default) | Lax (recommended once app+API share a site) | Strict
       domain: ${AUTH_COOKIE_DOMAIN:}            # optional, e.g. .yourdomain.com; leave blank to scope the cookie to the API host

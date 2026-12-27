@@ -23,6 +23,10 @@ public class OtpApiKey {
     private String keyHash;
     @Column(name = "daily_limit", nullable = false)
     private int dailyLimit;
+    // Test keys never message a real person; see DmOtpService.sandboxSend.
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean sandbox = false;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "last_used_at")

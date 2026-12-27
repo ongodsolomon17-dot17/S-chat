@@ -58,6 +58,10 @@ public class ChatMessage {
     // Self-referencing, no FK cascade (same reasoning as sender/receiver above) — kept as a
     // plain UUID rather than a JPA @ManyToOne so a reply never triggers a fetch of the whole
     // parent message unless we explicitly ask for one (see ChatService reply-preview loading).
+    // Client-generated id: a retry after a lost ack must not create a second message (unique per sender).
+    @Column(name = "client_msg_id", length = 64)
+    private String clientMsgId;
+
     @Column(name = "reply_to_message_id")
     private UUID replyToMessageId;
 

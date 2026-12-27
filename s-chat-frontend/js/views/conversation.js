@@ -53,6 +53,11 @@ export async function renderConversation(username) {
         <textarea id="input" rows="1" placeholder="Write a message" aria-label="Message" maxlength="5000"></textarea>
         <button class="icon-btn send-btn" id="send" aria-label="Send">${icon("send")}</button></div></div>`);
   renderList();
+  if (friend.username === "schat.verify") { // official automated sender: no replies, no calls (the server refuses them too)
+    $(".composer").style.display = "none";
+    $("#call-voice").style.display = "none"; $("#call-video").style.display = "none";
+    $(".composer-wrap").insertAdjacentHTML("beforeend", '<p class="small muted center" style="padding:12px 16px;margin:0">S-Chat Verify is an automated sender. You can\u2019t reply here.</p>');
+  }
 
   const msgsEl = $("#msgs"), input = $("#input");
 

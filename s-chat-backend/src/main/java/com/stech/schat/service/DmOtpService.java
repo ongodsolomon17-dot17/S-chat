@@ -36,13 +36,20 @@ public class DmOtpService {
         public final String code;
         public DmOtpException(int status, String code, String message) { super(message); this.status = status; this.code = code; }
     }
-    public record SendResult(UUID requestId, int expiresInSeconds) {}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record SendResult(UUID requestId, int expiresInSeconds, String hint) {}
     public record VerifyResult(boolean valid, String reason, Integer attemptsLeft, String sub, String username, String purpose) {}
 
     private static final Logger log = LoggerFactory.getLogger(DmOtpService.class);
     private static final Pattern IDENT = Pattern.compile("^[A-Za-z0-9_.\\-]{1,64}$");
     private static final Pattern PURPOSE = Pattern.compile("^[a-z][a-z0-9_]{2,31}$");
     private static final String SCRUBBED = "🔐 This verification code is no longer valid.";
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.stech.schat.repository.UserBlockedDeveloperRepository blockedDevelopers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WebhookService webhooks;
 
     private final DmOtpRequestRepository requests;
     private final UserRepository users;
@@ -81,10 +88,15 @@ public class DmOtpService {
         String purpose = rawPurpose == null || rawPurpose.isBlank() ? "login" : rawPurpose.trim().toLowerCase();
         if (!PURPOSE.matcher(purpose).matches()) throw new DmOtpException(400, "invalid_purpose", "Purpose must be 3-32 lowercase letters, digits or underscores.");
 
+        if (key.isSandbox()) return sandboxSend(key, ident, purpose);
+
         final String lookup = ident;
         User user = users.findByUsernameIgnoreCase(lookup).or(() -> users.findByPublicId(lookup))
                 .filter(u -> !u.isDeleted() && u.isAccountEnabled() && !u.getId().equals(sys))
                 .orElseThrow(() -> new DmOtpException(404, "user_not_found", "No S-Chat account matches that username or ID."));
+        if (!user.isOtpDmEnabled() || blockedDevelopers.existsByUserIdAndDeveloperId(user.getId(), key.getDeveloperId())) {
+            throw new DmOtpException(403, "user_unavailable", "This person can't receive verification codes."); // deliberately the same answer as a block
+        }
         if (friendService.isBlockedEitherWay(sys, user.getId())) {
             throw new DmOtpException(403, "user_unavailable", "This person can't receive verification codes.");
         }
@@ -118,7 +130,48 @@ public class DmOtpService {
             requests.deleteById(req.getId());
             throw new DmOtpException(502, "delivery_failed", "We couldn't deliver the code. Try again shortly.");
         }
-        return new SendResult(req.getId(), ttlMinutes * 60);
+        emit(key, "otp.sent", req, false, null);
+        return new SendResult(req.getId(), ttlMinutes * 60, null);
+    }
+
+    private static final UUID NIL_USER = new UUID(0L, 0L);
+    private static final String SANDBOX_CODE = "123456";
+
+    /**
+     * Test keys never message anyone. The code is always 123456. Magic usernames let a developer exercise every error path:
+     * sandbox_not_found, sandbox_blocked, sandbox_rate_limited.
+     */
+    private SendResult sandboxSend(OtpApiKey key, String ident, String purpose) {
+        switch (ident.toLowerCase()) {
+            case "sandbox_not_found" -> throw new DmOtpException(404, "user_not_found", "No S-Chat account matches that username or ID. (sandbox)");
+            case "sandbox_blocked" -> throw new DmOtpException(403, "user_unavailable", "This person can't receive verification codes. (sandbox)");
+            case "sandbox_rate_limited" -> throw new DmOtpException(429, "user_rate_limited", "Too many codes were sent to this person recently. (sandbox)");
+            default -> { }
+        }
+        Instant now = Instant.now();
+        if (requests.countByApiKeyIdAndCreatedAtAfter(key.getId(), now.minus(Duration.ofHours(24))) >= key.getDailyLimit()) {
+            throw new DmOtpException(429, "daily_limit_reached", "This API key reached its daily limit.");
+        }
+        DmOtpRequest req = requests.save(DmOtpRequest.builder().apiKeyId(key.getId()).developerId(key.getDeveloperId())
+                .userId(NIL_USER).testIdentifier(ident).purpose(purpose).codeHash(codeHash(NIL_USER, key.getId(), purpose, SANDBOX_CODE))
+                .expiresAt(now.plus(Duration.ofMinutes(ttlMinutes))).build());
+        emit(key, "otp.sent", req, true, null);
+        return new SendResult(req.getId(), ttlMinutes * 60, "Sandbox key: no message was sent. Verify with the code " + SANDBOX_CODE + ".");
+    }
+
+    private void emit(OtpApiKey key, String type, DmOtpRequest r, boolean sandbox, String sub) {
+        if (webhooks == null) return;
+        try {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("requestId", r.getId().toString());
+            d.put("purpose", r.getPurpose());
+            d.put("app", key.getAppName());
+            d.put("sandbox", sandbox);
+            if (sub != null) d.put("sub", sub);
+            webhooks.emit(key.getDeveloperId(), type, d);
+        } catch (RuntimeException e) {
+            log.debug("Webhook event skipped: {}", e.toString());
+        }
     }
 
     /** Returns 200-style results for every outcome so wrong guesses are saved (no exception rollback). */
@@ -134,12 +187,16 @@ public class DmOtpService {
         String expected = codeHash(r.getUserId(), r.getApiKeyId(), r.getPurpose(), code);
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), r.getCodeHash().getBytes(StandardCharsets.UTF_8))) {
             requests.save(r);
+            emit(key, "otp.failed", r, r.getTestIdentifier() != null, null);
             return new VerifyResult(false, "invalid_code", maxAttempts - r.getAttempts(), null, null, null);
         }
         r.setVerifiedAt(now);
         requests.save(r);
-        String username = users.findById(r.getUserId()).map(User::getUsername).orElse(null);
-        return new VerifyResult(true, null, null, sub(key.getDeveloperId(), r.getUserId()), username, r.getPurpose());
+        boolean sandbox = r.getTestIdentifier() != null;
+        String username = sandbox ? r.getTestIdentifier() : users.findById(r.getUserId()).map(User::getUsername).orElse(null);
+        String sub = sandbox ? hmac("sub:" + key.getDeveloperId() + ":sandbox:" + r.getTestIdentifier()).substring(0, 32) : sub(key.getDeveloperId(), r.getUserId());
+        emit(key, "otp.verified", r, sandbox, sub);
+        return new VerifyResult(true, null, null, sub, username, r.getPurpose());
     }
 
     /** Wipes the code from the chat once it is used or expired, so codes don't sit in message history. */

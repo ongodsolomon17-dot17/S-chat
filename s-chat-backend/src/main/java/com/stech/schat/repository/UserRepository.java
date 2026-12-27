@@ -8,6 +8,12 @@ import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("UPDATE User u SET u.tokensValidAfter = :t WHERE u.id = :id")
+    int markTokensInvalidBefore(@org.springframework.data.repository.query.Param("id") UUID id,
+                                @org.springframework.data.repository.query.Param("t") java.time.Instant t);
+
+
     Optional<User> findByUsernameIgnoreCase(String username);
 
     Optional<User> findByEmailIgnoreCase(String email);

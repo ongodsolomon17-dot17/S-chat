@@ -111,4 +111,8 @@ resolve();
 // Installable app (PWA): the service worker only caches the app's own files; API calls are never intercepted.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch((e) => console.warn("Service worker not registered:", e)));
+  // A tapped notification asks the already-open app to show that conversation.
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (e.data && e.data.type === "open-url" && typeof e.data.url === "string" && e.data.url.startsWith("/") && !e.data.url.startsWith("//")) navigate(e.data.url);
+  });
 }

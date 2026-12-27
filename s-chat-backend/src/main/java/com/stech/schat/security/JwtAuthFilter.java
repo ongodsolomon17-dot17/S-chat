@@ -25,6 +25,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TokenRevocationRegistry revocations;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AuthStateCache authState;
+
     public JwtAuthFilter(JwtService jwtService) {
         this.jwtService = jwtService;
     }
@@ -46,14 +52,40 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 if ("access".equals(claims.get("type", String.class))) {
                     String userId = claims.getSubject();
                     String role = claims.get("role", String.class);
+                    String sid = claims.get("sid", String.class);
 
-                    var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
-                    var auth = new UsernamePasswordAuthenticationToken(userId, null, authorities);
-                    SecurityContextHolder.getContext().setAuthentication(auth);
+                    if (revocations != null && revocations.isRevoked(
+                            sid == null ? null : java.util.UUID.fromString(sid), java.util.UUID.fromString(userId), claims.getIssuedAt())) {
+                        // Signed out from another device, or the account was suspended/deleted/password-reset.
+                        request.setAttribute(AUTH_FAILURE_REASON_ATTR, "Session ended. Please sign in again.");
+                    } else {
+                        // Is the account still allowed, with the same role, and were these tokens issued after the last "sign out everywhere"?
+                        AuthStateCache.State st = authState == null ? null : authState.user(java.util.UUID.fromString(userId));
+                        String deny = st == null ? null
+                                : TokenGate.denyReason(st.exists(), st.active(), st.role(), st.validAfter(), role, claims.getIssuedAt());
+                        if (deny != null) {
+                            request.setAttribute(AUTH_FAILURE_REASON_ATTR, deny);
+                        } else {
+                            var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
+                            var auth = new UsernamePasswordAuthenticationToken(userId, null, authorities);
+                            auth.setDetails(sid); // lets SessionController know which device is calling
+                            SecurityContextHolder.getContext().setAuthentication(auth);
+                        }
+                    }
                 } else if ("dev".equals(claims.get("type", String.class))) {
-                    var devAuth = new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
-                            List.of(new SimpleGrantedAuthority("ROLE_DEVELOPER")));
-                    SecurityContextHolder.getContext().setAuthentication(devAuth);
+                    if (revocations != null && revocations.isRevoked(null, java.util.UUID.fromString(claims.getSubject()), claims.getIssuedAt())) {
+                        request.setAttribute(AUTH_FAILURE_REASON_ATTR, "Session ended. Please sign in again.");
+                    } else {
+                        AuthStateCache.State st = authState == null ? null : authState.developer(java.util.UUID.fromString(claims.getSubject()));
+                        String deny = st == null ? null : TokenGate.denyReason(st.exists(), st.active(), null, st.validAfter(), null, claims.getIssuedAt());
+                        if (deny != null) {
+                            request.setAttribute(AUTH_FAILURE_REASON_ATTR, deny);
+                        } else {
+                            var devAuth = new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
+                                    List.of(new SimpleGrantedAuthority("ROLE_DEVELOPER")));
+                            SecurityContextHolder.getContext().setAuthentication(devAuth);
+                        }
+                    }
                 } else {
                     request.setAttribute(AUTH_FAILURE_REASON_ATTR, "Invalid access token");
                 }

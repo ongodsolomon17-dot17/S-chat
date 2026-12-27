@@ -24,6 +24,8 @@ public class DmOtpRequest {
     private String codeHash;
     @Column(nullable = false)
     private int attempts;
+    @Column(name = "test_identifier", length = 70)
+    private String testIdentifier;
     @Column(name = "message_id")
     private UUID messageId;
     @Column(name = "created_at", nullable = false, updatable = false)

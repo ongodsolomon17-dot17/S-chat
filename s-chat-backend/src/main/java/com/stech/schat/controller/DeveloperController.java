@@ -28,7 +28,7 @@ public class DeveloperController {
                              @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Password needs letters and numbers") String password,
                              @NotBlank @Size(min = 2, max = 80) String name) {}
     public record LoginBody(@NotBlank @Size(max = 255) String email, @NotBlank @Size(max = 72) String password) {}
-    public record KeyBody(@NotBlank @Size(max = 40) String appName) {}
+    public record KeyBody(@NotBlank @Size(max = 40) String appName, Boolean sandbox) {}
 
     private final DeveloperService developers;
     private final AuthRateLimiter limiter;
@@ -52,6 +52,43 @@ public class DeveloperController {
         return noStore(developers.login(b.email(), b.password()));
     }
 
+    public record EmailBody(@NotBlank @Email @Size(max = 255) String email) {}
+    public record VerifyBody(@NotBlank @Email @Size(max = 255) String email, @NotBlank @Pattern(regexp = "^\\d{6}$", message = "Enter the 6-digit code") String code) {}
+    public record ResetBody(@NotBlank @Email @Size(max = 255) String email, @NotBlank @Pattern(regexp = "^\\d{6}$", message = "Enter the 6-digit code") String code,
+                            @NotBlank @Size(min = 10, max = 72, message = "Password must be 10-72 characters")
+                            @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Password needs letters and numbers") String password) {}
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.stech.schat.service.DeveloperEmailService emailService;
+
+    @PostMapping("/auth/verify-email")
+    public ResponseEntity<Map<String, Boolean>> verifyEmail(@Valid @RequestBody VerifyBody b, HttpServletRequest http) {
+        limit("verify", http);
+        emailService.verifyEmail(b.email(), b.code());
+        return noStore(Map.of("verified", true));
+    }
+
+    @PostMapping("/auth/resend-verification")
+    public ResponseEntity<Map<String, Boolean>> resend(@Valid @RequestBody EmailBody b, HttpServletRequest http) {
+        limit("resend", http);
+        emailService.sendVerification(b.email()); // same answer whether or not the account exists
+        return noStore(Map.of("ok", true));
+    }
+
+    @PostMapping("/auth/forgot-password")
+    public ResponseEntity<Map<String, Boolean>> forgot(@Valid @RequestBody EmailBody b, HttpServletRequest http) {
+        limit("forgot", http);
+        emailService.sendReset(b.email());
+        return noStore(Map.of("ok", true));
+    }
+
+    @PostMapping("/auth/reset-password")
+    public ResponseEntity<Map<String, Boolean>> reset(@Valid @RequestBody ResetBody b, HttpServletRequest http) {
+        limit("reset", http);
+        emailService.resetPassword(b.email(), b.code(), b.password());
+        return noStore(Map.of("ok", true));
+    }
+
     @GetMapping("/me")
     public Map<String, Object> me(Authentication auth) { return developers.me(id(auth)); }
 
@@ -60,7 +97,7 @@ public class DeveloperController {
 
     @PostMapping("/keys")
     public ResponseEntity<DeveloperService.CreatedKey> create(Authentication auth, @Valid @RequestBody KeyBody b) {
-        return noStore(developers.createKey(id(auth), b.appName()));
+        return noStore(developers.createKey(id(auth), b.appName(), Boolean.TRUE.equals(b.sandbox())));
     }
 
     @DeleteMapping("/keys/{keyId}")

@@ -30,6 +30,14 @@ services:
         generateValue: true
       - key: FRONTEND_ORIGINS
         sync: false
+      - key: PUSH_VAPID_PUBLIC
+        sync: false
+      - key: PUSH_VAPID_PRIVATE
+        sync: false
+      - key: PUSH_SUBJECT
+        sync: false
+      - key: AUTH_TOTP_KEY
+        generateValue: true
       - key: AUTH_COOKIE_SAMESITE
         value: None   # change to Lax after moving the app and API under one domain (see docs/H3-SAME-SITE-COOKIES.md)
       - key: AUTH_COOKIE_DOMAIN

@@ -128,6 +128,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    private void sendAck(WebSocketSession session, UUID messageId, String clientMessageId) throws IOException {
+        Map<String, Object> ack = new HashMap<>();
+        ack.put("type", "ack");
+        ack.put("id", messageId.toString());
+        if (clientMessageId != null) ack.put("clientMessageId", clientMessageId);
+        sendJson(session, ack);
+    }
+
     private void handleChat(WebSocketSession session, UUID senderId, Map<String, Object> p) throws IOException {
         UUID receiverId = UUID.fromString(String.valueOf(p.get("to")));
         String content = String.valueOf(p.getOrDefault("content", ""));
@@ -139,14 +147,23 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         if (attachmentUrl != null && attachmentUrl.length() > 512) { sendError(session, "Attachment URL is too long"); return; }
         if (content.isBlank() && attachmentUrl == null) { sendError(session, "Message cannot be empty"); return; }
 
-        ChatMessageDto saved = chatService.sendMessage(senderId, receiverId, content, attachmentUrl, replyTo, null);
-        Map<String, Object> ack = new HashMap<>();
-        ack.put("type", "ack");
-        ack.put("id", saved.id().toString());
-        if (p.get("clientMessageId") != null) {
-            ack.put("clientMessageId", String.valueOf(p.get("clientMessageId")));
+        // Idempotent send: if the client retries after a lost ack, answer with the original message instead of creating a duplicate.
+        String clientId = p.get("clientMessageId") == null ? null : String.valueOf(p.get("clientMessageId"));
+        if (clientId != null && !clientId.matches("[A-Za-z0-9_-]{1,64}")) clientId = null;
+        if (clientId != null) {
+            java.util.Optional<UUID> existing = chatService.findIdByClientMessageId(senderId, clientId);
+            if (existing.isPresent()) { sendAck(session, existing.get(), clientId); return; }
         }
-        sendJson(session, ack);
+        ChatMessageDto saved;
+        try {
+            saved = chatService.sendMessage(senderId, receiverId, content, attachmentUrl, replyTo, null, clientId);
+        } catch (org.springframework.dao.DataIntegrityViolationException race) {
+            // Two identical sends arrived at once; the unique index let exactly one through.
+            java.util.Optional<UUID> existing = chatService.findIdByClientMessageId(senderId, clientId);
+            if (existing.isPresent()) { sendAck(session, existing.get(), clientId); return; }
+            throw race;
+        }
+        sendAck(session, saved.id(), clientId);
         chatService.pushToOtherParticipant(saved, senderId);
     }
 

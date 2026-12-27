@@ -1,5 +1,5 @@
 import { html, raw, $, mount, esc, appName } from "../core/util.js";
-import { api, login, signup, ApiError } from "../core/api.js";
+import { api, login, signup, verifyTwoFactor, ApiError } from "../core/api.js";
 import { openModal, toast } from "../core/ui.js";
 import { TERMS_SUMMARY, termsHtml } from "./legal-content.js";
 import { phoneFieldHtml, readPhone } from "./phone-field.js";
@@ -40,13 +40,34 @@ export function renderLogin({ onDone, next }) {
     $("#form-alert").innerHTML = "";
     if (!id || !pw) return ($("#form-alert").innerHTML = '<div class="alert error">Enter your username/email and password.</div>');
     const btn = form.querySelector("button"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Signing in…';
-    try { await login(id, pw); await onDone(next); }
+    try { const r = await login(id, pw); if (r.twoFactorRequired) return askTwoFactor(r.challengeToken, { onDone, next }); await onDone(next); }
     catch (err) {
       $("#form-alert").innerHTML = `<div class="alert error">${esc(err.message)}</div>`;
       btn.disabled = false; btn.textContent = "Sign in";
     }
   });
   form.id.focus();
+}
+
+/** Step 2 of sign-in when the user turned on the authenticator app. */
+function askTwoFactor(challenge, { onDone, next }) {
+  mount($(".auth-card"), html`<div class="brand"><img src="/assets/logo-128.png" alt="">${appName()}</div>
+    <h2>Two-step verification</h2><p class="muted">Enter the 6-digit code from your authenticator app, or one of your backup codes.</p>
+    <div id="form-alert"></div>
+    <form id="tf-form" novalidate>
+      <div class="field"><label for="tf-code">Code</label><input class="input" id="tf-code" autocomplete="one-time-code" maxlength="12" required></div>
+      <button class="btn block" type="submit">Verify</button>
+      <p class="center small" style="margin:12px 0 0"><button class="link-btn" id="tf-back" type="button">Back to sign in</button></p>
+    </form>`);
+  const f = $("#tf-form"); $("#tf-code").focus();
+  $("#tf-back").addEventListener("click", () => renderLogin({ onDone, next }));
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("#tf-code").value.trim(); if (!code) return;
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Verifying…';
+    try { await verifyTwoFactor(challenge, code); await onDone(next); }
+    catch (err) { $("#form-alert").innerHTML = `<div class="alert error">${esc(err.message)}</div>`; btn.disabled = false; btn.textContent = "Verify"; }
+  });
 }
 
 /** The Terms popup: summary + checkbox; "See more" swaps in the full document with a Back button. */

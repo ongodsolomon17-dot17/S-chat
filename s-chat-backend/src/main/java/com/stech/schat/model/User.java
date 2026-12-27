@@ -99,6 +99,15 @@ public class User {
     @Builder.Default
     private boolean chatLinkEnabled = true;
 
+    // Access tokens issued before this instant are void (set on sign-out-everywhere, password change, suspension).
+    @Column(name = "tokens_valid_after")
+    private java.time.Instant tokensValidAfter;
+
+    // Master switch: when false, apps can't send this person verification codes via S-Chat.
+    @Column(name = "otp_dm_enabled", nullable = false)
+    @Builder.Default
+    private boolean otpDmEnabled = true;
+
     @Column(name = "terms_version", length = 32)
     private String termsVersion;
 

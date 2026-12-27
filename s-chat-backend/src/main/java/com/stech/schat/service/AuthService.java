@@ -45,6 +45,12 @@ public class AuthService {
             "stech", "stechai", "stech_ai", "stech.ai", "s_tech", "s.tech", "s_tech_ai", "ai", "assistant", "bot",
             "schat.verify", "verify", "otp", "security", "developer", "developers", "dev");
 
+    // Field-injected so this class's constructor stays unchanged.
+    @org.springframework.beans.factory.annotation.Autowired
+    private SessionService sessions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TwoFactorService twoFactor;
+
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
                         JwtService jwtService, UserService userService, LegalService legalService) {
         this.userRepository = userRepository;
@@ -80,7 +86,7 @@ public class AuthService {
 
         userRepository.save(user);
         legalService.recordAcceptance(user);
-        return issueTokens(user);
+        return startSessionTokens(user);
     }
 
     /** Changes the password and revokes every refresh session (the user must sign in again). */
@@ -97,12 +103,13 @@ public class AuthService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setRefreshTokenVersion(user.getRefreshTokenVersion() + 1);
+        sessions.revokeAll(user.getId(), "password_changed");
         userRepository.save(user);
     }
 
     // noRollbackFor: the failed-attempt counter is saved and THEN we throw. Without this the exception
     // rolled the counter back, so accounts were never locked after repeated wrong passwords.
-    @Transactional(noRollbackFor = InvalidCredentialsException.class)
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, com.stech.schat.exception.TwoFactorRequiredException.class})
     public AuthResponse login(LoginRequest request) {
         User user = userRepository
                 .findByUsernameIgnoreCaseOrEmailIgnoreCase(request.usernameOrEmail(), request.usernameOrEmail())
@@ -146,7 +153,32 @@ public class AuthService {
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
-        return issueTokens(user);
+        // Password was right. If the user turned on the authenticator app (and the feature is on), one more step is needed.
+        if (twoFactor != null && twoFactor.required(user.getId())) {
+            throw new com.stech.schat.exception.TwoFactorRequiredException(
+                    jwtService.generateTwoFactorChallenge(user.getId(), 300));
+        }
+
+        return startSessionTokens(user);
+    }
+
+    /** Step 2 of sign-in: the challenge from step 1 plus an authenticator (or backup) code. */
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, IllegalArgumentException.class})
+    public AuthResponse completeTwoFactorLogin(String challengeToken, String code) {
+        UUID userId;
+        try {
+            Claims c = jwtService.parseAndValidate(challengeToken);
+            if (!"2fa".equals(c.get("type", String.class))) throw new InvalidCredentialsException("Your sign-in expired. Enter your password again.");
+            userId = UUID.fromString(c.getSubject());
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new InvalidCredentialsException("Your sign-in expired. Enter your password again.");
+        }
+        User user = userRepository.findById(userId).orElseThrow(() -> new InvalidCredentialsException("Your sign-in expired. Enter your password again."));
+        if (user.isDeleted() || !user.isAccountEnabled()) throw new InvalidCredentialsException("Incorrect username/email or password");
+        twoFactor.verifyLogin(userId, code); // throws IllegalArgumentException("That code is incorrect.") on failure
+        user.setLastLoginAt(Instant.now());
+        userRepository.save(user);
+        return startSessionTokens(user);
     }
 
     private void registerFailedAttempt(User user) {
@@ -159,7 +191,8 @@ public class AuthService {
         userRepository.save(user);
     }
 
-    @Transactional(readOnly = true)
+    // Not read-only any more: every refresh rotates the token, and a reused token revokes its session.
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public AuthResponse refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new InvalidCredentialsException("Invalid refresh token");
@@ -182,7 +215,11 @@ public class AuthService {
                 throw new InvalidCredentialsException("Invalid refresh token");
             }
 
-            return issueTokens(user);
+            String sid = claims.get("sid", String.class);
+            SessionService.Rotation rotation = sid == null
+                    ? sessions.start(user.getId())   // token from before per-device sessions existed: adopt it once
+                    : sessions.rotate(user.getId(), java.util.UUID.fromString(sid), claims.getId());
+            return issueTokens(user, rotation.sessionId(), rotation.newJti());
         } catch (JwtException | IllegalArgumentException ex) {
             throw new InvalidCredentialsException("Invalid refresh token");
         }
@@ -195,6 +232,7 @@ public class AuthService {
         return jwtService.generateWebSocketTicket(user.getId());
     }
 
+    /** Signs out THIS device only; other devices stay signed in. */
     @Transactional
     public void logout(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) return;
@@ -202,18 +240,31 @@ public class AuthService {
             Claims claims = jwtService.parseAndValidate(refreshToken);
             if (!"refresh".equals(claims.get("type", String.class))) return;
             UUID userId = UUID.fromString(claims.getSubject());
-            userRepository.findById(userId).ifPresent(user -> {
-                user.setRefreshTokenVersion(user.getRefreshTokenVersion() + 1);
-                userRepository.save(user);
-            });
+            String sid = claims.get("sid", String.class);
+            if (sid != null) {
+                sessions.revoke(userId, UUID.fromString(sid), "logout");
+            } else {
+                // Pre-upgrade token without a session: fall back to the old "sign out everywhere".
+                userRepository.findById(userId).ifPresent(user -> {
+                    user.setRefreshTokenVersion(user.getRefreshTokenVersion() + 1);
+                    userRepository.save(user);
+                });
+            }
         } catch (JwtException | IllegalArgumentException ignored) {
             // Always clear the browser cookie even if the presented token is already invalid.
         }
     }
 
-    private AuthResponse issueTokens(User user) {
-        String accessToken = jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole().name());
-        String refreshToken = jwtService.generateRefreshToken(user.getId(), user.getRefreshTokenVersion());
+    private AuthResponse startSessionTokens(User user) {
+        SessionService.Rotation r = sessions.start(user.getId());
+        return issueTokens(user, r.sessionId(), r.newJti());
+    }
+
+    /** newJti == null: a second tab refreshed within the grace window, so no new refresh token is issued. */
+    private AuthResponse issueTokens(User user, UUID sessionId, String newJti) {
+        String accessToken = jwtService.generateAccessToken(user.getId(), user.getUsername(), user.getRole().name(), sessionId);
+        String refreshToken = newJti == null ? null
+                : jwtService.generateRefreshToken(user.getId(), user.getRefreshTokenVersion(), sessionId, newJti);
         return new AuthResponse(
                 accessToken,
                 refreshToken,

@@ -36,6 +36,10 @@ public class AdminController {
     private final UserReportRepository reportRepository;
     private final com.stech.schat.websocket.WebSocketSessionRegistry sessionRegistry;
 
+    // Field-injected so this class's constructor stays unchanged.
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.stech.schat.service.SessionService sessions;
+
     public AdminController(ReportService reportService, UserRepository userRepository,
                            ChatMessageRepository messageRepository, UserReportRepository reportRepository,
                            com.stech.schat.websocket.WebSocketSessionRegistry sessionRegistry) {
@@ -79,6 +83,7 @@ public class AdminController {
         if (u.getRole() != Role.USER) throw new ForbiddenActionException("Admin accounts can't be suspended here");
         u.setAccountEnabled(false);
         u.setRefreshTokenVersion(u.getRefreshTokenVersion() + 1);
+        sessions.revokeAll(u.getId(), "suspended");
         userRepository.save(u);
         sessionRegistry.disconnect(u.getId(), "Account suspended");
         return ResponseEntity.noContent().build();

@@ -13,6 +13,9 @@ import java.util.List;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> {
 
+    java.util.Optional<ChatMessage> findBySenderIdAndClientMsgId(UUID senderId, String clientMsgId);
+
+
     @Query("""
         SELECT m FROM ChatMessage m
         WHERE ((m.senderId = :userA AND m.receiverId = :userB)

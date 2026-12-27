@@ -24,6 +24,10 @@ public class UserService {
     private final StorageService storageService;
     private final com.stech.schat.websocket.WebSocketSessionRegistry sessionRegistry;
 
+    // Field-injected so this class's constructor stays unchanged.
+    @org.springframework.beans.factory.annotation.Autowired
+    private SessionService sessions;
+
     public UserService(UserRepository userRepository, StorageService storageService,
                        com.stech.schat.websocket.WebSocketSessionRegistry sessionRegistry) {
         this.userRepository = userRepository;
@@ -103,6 +107,7 @@ public class UserService {
         user.setDeletedAt(Instant.now());
         // Invalidate any outstanding refresh token for the deleted account.
         user.setRefreshTokenVersion(user.getRefreshTokenVersion() + 1);
+        sessions.revokeAll(user.getId(), "account_deleted");
         userRepository.save(user);
         sessionRegistry.disconnect(user.getId(), "Account deleted");
     }
