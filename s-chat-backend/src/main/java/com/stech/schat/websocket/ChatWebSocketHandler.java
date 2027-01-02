@@ -101,6 +101,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             switch (type) {
                 case "chat" -> handleChat(session, senderId, payload);
                 case "group_chat" -> handleGroupChat(session, senderId, payload);
+                case "group_typing" -> handleGroupTyping(senderId, payload);
                 case "typing" -> handleTyping(senderId, payload);
                 case "ping" -> sendJson(session, Map.of("type", "pong"));
                 case "call_invite" -> handleCallInvite(session, senderId, payload);
@@ -204,13 +205,40 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         if (attachmentUrl != null && attachmentUrl.length() > 512) { sendError(session, "Attachment URL is too long"); return; }
         if (content.isBlank() && attachmentUrl == null) { sendError(session, "Message cannot be empty"); return; }
 
-        GroupMessageDto saved = groupChatService.sendMessage(senderId, groupId, content, attachmentUrl);
+        UUID replyTo = null;
+        if (p.get("replyToMessageId") != null && !String.valueOf(p.get("replyToMessageId")).isBlank()) {
+            replyTo = UUID.fromString(String.valueOf(p.get("replyToMessageId")));
+        }
+        // Idempotent send: a retry after a lost ack is answered with the original message, never posted twice.
+        String clientId = p.get("clientMessageId") == null ? null : String.valueOf(p.get("clientMessageId"));
+        if (clientId != null && !clientId.matches("[A-Za-z0-9_-]{1,64}")) clientId = null;
+        if (clientId != null) {
+            java.util.Optional<UUID> existing = groupChatService.findIdByClientMessageId(senderId, clientId);
+            if (existing.isPresent()) { sendGroupAck(session, existing.get(), groupId, clientId); return; }
+        }
+        GroupMessageDto saved;
+        try {
+            saved = groupChatService.sendMessage(senderId, groupId, content, attachmentUrl, replyTo, clientId);
+        } catch (org.springframework.dao.DataIntegrityViolationException race) {
+            java.util.Optional<UUID> existing = groupChatService.findIdByClientMessageId(senderId, clientId);
+            if (existing.isPresent()) { sendGroupAck(session, existing.get(), groupId, clientId); return; }
+            throw race;
+        }
+        sendGroupAck(session, saved.id(), groupId, clientId);
+    }
+
+    private void sendGroupAck(WebSocketSession session, UUID messageId, UUID groupId, String clientMessageId) throws IOException {
         Map<String, Object> ack = new HashMap<>();
         ack.put("type", "group_ack");
-        ack.put("id", saved.id().toString());
+        ack.put("id", messageId.toString());
         ack.put("groupId", groupId.toString());
-        if (p.get("clientMessageId") != null) ack.put("clientMessageId", String.valueOf(p.get("clientMessageId")));
+        if (clientMessageId != null) ack.put("clientMessageId", clientMessageId);
         sendJson(session, ack);
+    }
+
+    private void handleGroupTyping(UUID senderId, Map<String, Object> p) {
+        UUID groupId = UUID.fromString(String.valueOf(p.get("groupId")));
+        groupChatService.relayTyping(senderId, groupId, Boolean.parseBoolean(String.valueOf(p.get("isTyping"))));
     }
 
     private void handleCallInvite(WebSocketSession session, UUID callerId, Map<String, Object> p) throws IOException {

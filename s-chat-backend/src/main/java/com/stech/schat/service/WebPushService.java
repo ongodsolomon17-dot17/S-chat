@@ -137,6 +137,27 @@ public class WebPushService {
         });
     }
 
+    /** Closed-app notification for a group message. The title is the group name; a mention says so. */
+    public void notifyGroupMessage(UUID recipientId, UUID groupId, String groupName, String senderName, String text, boolean mentioned) {
+        if (!isConfigured()) return;
+        long now = System.currentTimeMillis();
+        Long last = lastPush.put(recipientId, now);
+        if (last != null && now - last < 2000) return;
+        exec.execute(() -> {
+            try {
+                List<PushSubscription> list = subs.findByUserId(recipientId);
+                if (list.isEmpty()) return;
+                String body = mentioned ? senderName + " mentioned you"
+                        : preview && text != null && !text.isBlank() ? senderName + ": " + (text.length() > 80 ? text.substring(0, 80) + "…" : text)
+                        : senderName + " sent a message";
+                byte[] payload = JSON.writeValueAsBytes(Map.of("title", groupName, "body", body, "tag", "group-" + groupId, "url", "/app/g/" + groupId));
+                for (PushSubscription s : list) sendOne(s, payload);
+            } catch (Exception e) {
+                log.debug("Group push notification failed: {}", e.toString());
+            }
+        });
+    }
+
     private void sendOne(PushSubscription s, byte[] payload) {
         try {
             if (!UrlGuard.isPublicHttps(s.getEndpoint(), UrlGuard.DNS)) return; // re-checked at send time (DNS can change)

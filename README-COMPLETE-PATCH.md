@@ -1,4 +1,4 @@
-# S-Chat complete patch — H1–H4, M1, M4, OTP provider & developer platform, super-admin Setup tab, authenticator app, Web Push, webhooks
+# S-Chat complete patch — H1–H4, M1, M4, OTP provider & developer platform, super-admin Setup tab, authenticator app, Web Push, webhooks, group chat
 
 Copy the contents of this `S-chat/` folder over your repository root (paths match). 101 project files (see list in the zip).
 **Not compiled with Maven in my environment.** Run `mvn -q -DskipTests package` and test before deploying.
@@ -12,6 +12,9 @@ ran as standalone programs (all passed; sources in `docs/standalone-tests/`), an
 | H2 | Real file-type check (magic bytes) + image-bomb guard on uploads |
 | H3 | Refresh cookie `SameSite`/`Domain` configurable (`docs/H3-SAME-SITE-COOKIES.md`) |
 | **H4** | **Per-device sessions** (`user_sessions`), refresh-token **rotation + reuse detection**, instant revocation (suspend / password change / sign-out), "Devices" card in Settings |
+| **Group chat (new screens + parity)** | Your app had group chat on the server but **no group screens at all**. Now: groups appear in the Chats list (with unread badges and typing), **New group** button, a full group conversation (sender names, **replies, reactions, edit, delete** — admins can delete anyone's, **@mentions** with a picker, **read-by / message info**, typing indicator, attachments, duplicate-proof sends, offline retry), and a **Group info** dialog (rename, photo, add/remove members, make admin, transfer ownership, leave). Offline members get a Web Push alert ("X mentioned you") when push is configured |
+| **Developer portal inside your app** | `https://<your-app>/developers/` (no separate hosting; reads the API address from `js/config.js`) |
+| **Access guide** | `docs/ACCESS-GUIDE.md`: how to open the super-admin and developer interfaces |
 | **Setup tab (super admin)** | New **Setup** tab lists everything not configured yet (email, Web Push keys, portal address, secrets, cookie, TURN, DB schema mode…) with how to fix each, a red/amber count badge on the tab and a banner on the Admin page. **Nothing is required to boot: every optional feature stays off, never errors, until its settings exist.** |
 | **Web Push (closed-app notifications)** | Pure-JDK RFC 8291 + VAPID (no new libraries). Users turn it on in Settings → Notifications. Off until `PUSH_VAPID_*` are set; the Setup tab has a **Generate keys** button. Alerts show *who* wrote, not what (unless `PUSH_SHOW_PREVIEW=true`) |
 | **Webhooks** | Developers add up to 3 HTTPS endpoints in the portal; signed `otp.sent / otp.verified / otp.failed` events, retries, auto-disable after repeated failures, SSRF-guarded. Zero effect if unused |
@@ -32,7 +35,7 @@ ran as standalone programs (all passed; sources in `docs/standalone-tests/`), an
 | Optional | `/api/otp/*` SMS/email OTP API + `optional-s-chat-otp-sms-email.html` |
 
 ## Deploy steps
-1. Copy files, build, deploy. Flyway applies **V11 → V17** automatically.
+1. Copy files, build, deploy. Flyway applies **V11 → V18** automatically.
 2. New environment variables (render.yaml generates the secrets): `DEV_HMAC_SECRET`, `OTP_HMAC_SECRET`, `AUTH_TOTP_KEY`
    (encrypts authenticator seeds — **keep it stable; changing it locks enrolled users out**), `OTP_UI_ORIGINS` (where you host the portal),
    `AUTH_COOKIE_SAMESITE` / `AUTH_COOKIE_DOMAIN` (H3), optional `JWT_SESSION_MAX_DAYS` (default 90), `DEV_DEFAULT_DAILY_LIMIT`.
@@ -65,7 +68,13 @@ ran as standalone programs (all passed; sources in `docs/standalone-tests/`), an
 - Developers: `/api/dev/auth/{signup,login,verify-email,resend-verification,forgot-password,reset-password}`, `/api/dev/keys`
 - Developer API (server-to-server): `POST /api/v1/otp/send|verify`
 
-## Please test (this round)
+## Please test (group chat)
+1. Chats → **New group** → name it, pick 2 friends → Create.
+2. Send a message, reply to one, react (double-tap = ❤️), edit one, delete one (admins can delete anyone's), mention `@friend` (pick from the list).
+3. From a friend's account: the group shows an unread badge; opening it clears it; your ticks turn blue when everyone has read (long-press → **Message info**).
+4. Group info: rename, make someone admin, remove a member, leave (the creator must transfer ownership first).
+
+## Please test (previous round)
 1. Fresh deploy with NO new variables: the app boots and works; Admin → **Setup** shows the unset items.
 2. Setup → Push → **Generate keys** → paste into Render → redeploy → Settings → **Notifications** → turn on → close the app → have a friend message you → alert arrives; tapping opens that chat.
 3. Developer portal: create a **test key**, `send` to `anyname`, `verify` with `123456`; try `sandbox_not_found`. Add a webhook (e.g. https://webhook.site URL), press **Send test**, then run a send/verify and watch the events arrive; check the `X-SChat-Signature` with the snippet in the portal.
@@ -91,4 +100,4 @@ ran as standalone programs (all passed; sources in `docs/standalone-tests/`), an
 ## Known limits / next
 - Session-level revocation is instant on the instance that handled it and within ~20 s on others (and reloaded after restarts). Redis would make it instant everywhere.
 - Revoking another device's session doesn't force-close its open WebSocket; it just can't reconnect.
-- Not built (bigger projects): Redis-backed limits/revocation for multi-instance, group-chat parity (reply, reactions, edit/delete, read-by, mentions), end-to-end encryption, multi-device key management, TURN hosting.
+- Not built yet (bigger projects): **Redis** for running more than one backend instance (shared rate limits + cross-instance WebSocket delivery), end-to-end encryption, multi-device key management, TURN hosting. Group chat has no mute/pin/search/invite-links yet.

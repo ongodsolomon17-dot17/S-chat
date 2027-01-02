@@ -11,6 +11,9 @@ import { renderChatLink } from "./views/profile-link.js";
 import { renderShell, resetShell } from "./views/shell.js";
 import { renderConversation, leaveConversation } from "./views/conversation.js";
 import { renderAi } from "./views/ai-conversation.js";
+import { renderGroupConversation, leaveGroupConversation } from "./views/group-conversation.js";
+const leaveAll = () => { leaveConversation(); leaveGroupConversation(); };
+const resetGroupState = () => { state.groups.clear(); state.groupMessages.clear(); state.groupDetails.clear(); state.groupHasMore.clear(); state.groupTyping.clear(); state.activeGroupId = null; };
 import { renderStatusPage } from "./views/status.js";
 import { loadStatuses, resetSeenCache } from "./core/status.js";
 import "./core/install.js";
@@ -69,7 +72,7 @@ function promptReaccept() {
 }
 
 async function doLogout() {
-  disconnect(); clearInterval(statusTimer); clearInterval(socialTimer); await apiLogout(); started = false; resetSeenCache(); state.status = { feed: [], mine: [], loaded: false }; resetShell(); leaveConversation();
+  disconnect(); clearInterval(statusTimer); clearInterval(socialTimer); await apiLogout(); started = false; resetSeenCache(); resetGroupState(); state.status = { feed: [], mine: [], loaded: false }; resetShell(); leaveAll();
   state.chats.clear(); state.messages.clear(); state.requests = []; state.online.clear(); state.activeChatId = null;
   navigate("/login", { replace: true });
 }
@@ -86,18 +89,19 @@ route("/signup", async () => { if (await ensureSession()) return navigate("/app"
 route("/terms", async () => { await ensureSession(); resetIfNeeded(); renderLegal("terms"); });
 route("/privacy", async () => { await ensureSession(); resetIfNeeded(); renderLegal("privacy"); });
 route("/chat/:username", async (p) => { const authed = await ensureSession(); resetIfNeeded(); renderChatLink(p, authed); });
-route("/app", async () => { if (!(await guard())) return; leaveConversation(); renderShell("chats"); mount($("#main-pane"), html`<div class="no-chat empty"><div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>Select a conversation</h3><p>Choose a chat from the list, or share your chat link from Settings.</p></div>`); document.title = appName(); });
-route("/app/c/:username", async (p) => { if (!(await guard())) return; renderShell("chats", { conv: true }); await renderConversation(p.username); });
-route("/app/ai", async () => { if (!(await guard())) return; leaveConversation(); renderShell("chats", { conv: true }); await renderAi(); });
+route("/app", async () => { if (!(await guard())) return; leaveAll(); renderShell("chats"); mount($("#main-pane"), html`<div class="no-chat empty"><div class="art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>Select a conversation</h3><p>Choose a chat from the list, or share your chat link from Settings.</p></div>`); document.title = appName(); });
+route("/app/c/:username", async (p) => { if (!(await guard())) return; leaveGroupConversation(); renderShell("chats", { conv: true }); await renderConversation(p.username); });
+route("/app/g/:id", async (p) => { if (!(await guard())) return; renderShell("chats", { conv: true }); await renderGroupConversation(p.id); });
+route("/app/ai", async () => { if (!(await guard())) return; leaveAll(); renderShell("chats", { conv: true }); await renderAi(); });
 route("/forgot", async () => { if (await ensureSession()) return navigate("/app", { replace: true }); renderForgot(); });
-route("/app/status", async () => { if (!(await guard())) return; leaveConversation(); renderShell("status"); await renderStatusPage(); });
-route("/app/calls", async () => { if (!(await guard())) return; leaveConversation(); renderShell("calls"); renderCalls(); });
-route("/app/friends", async () => { if (!(await guard())) return; leaveConversation(); renderShell("friends"); renderFriends(); });
-route("/app/settings", async () => { if (!(await guard())) return; leaveConversation(); renderShell("settings"); renderSettings({ onLogout: doLogout }); });
-route("/app/admin", async () => { if (!(await guard())) return; leaveConversation(); renderShell("admin"); renderAdmin(); });
+route("/app/status", async () => { if (!(await guard())) return; leaveAll(); renderShell("status"); await renderStatusPage(); });
+route("/app/calls", async () => { if (!(await guard())) return; leaveAll(); renderShell("calls"); renderCalls(); });
+route("/app/friends", async () => { if (!(await guard())) return; leaveAll(); renderShell("friends"); renderFriends(); });
+route("/app/settings", async () => { if (!(await guard())) return; leaveAll(); renderShell("settings"); renderSettings({ onLogout: doLogout }); });
+route("/app/admin", async () => { if (!(await guard())) return; leaveAll(); renderShell("admin"); renderAdmin(); });
 notFound(async () => { mount($("#app"), html`<div class="splash"><h1>Page not found</h1><a class="btn" href="/" data-link>Go home</a></div>`); });
 
-function resetIfNeeded() { leaveConversation(); resetShell(); }
+function resetIfNeeded() { leaveAll(); resetShell(); }
 
 bus.on("ws:frame", (f) => chats.handleFrame(f));
 bus.on("ws:status", (ok) => { if (ok) { if (wsSeenOnce) refreshSocial(); wsSeenOnce = true; } });

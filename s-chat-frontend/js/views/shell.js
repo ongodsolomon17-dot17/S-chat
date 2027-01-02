@@ -6,6 +6,7 @@ import { navigate } from "../router.js";
 import * as chats from "../core/chats.js";
 import { unseenCount } from "../core/status.js";
 import { phoneFieldHtml, readPhone } from "./phone-field.js";
+import { openCreateGroup, groupAvatar } from "./group-ui.js";
 
 let built = false, filter = "all", query = "", msgResults = null, searching = false;
 const cleanups = [];
@@ -24,7 +25,7 @@ export function renderShell(section, { conv = false } = {}) {
       <aside class="list-pane" id="list-pane" aria-label="Conversations"></aside>
       <section class="main-pane" id="main-pane"></section></div>`);
     built = true;
-    cleanups.push(bus.on("chats", () => { renderList(); renderBadges(); }), bus.on("presence", renderList), bus.on("typing", renderList), bus.on("requests", renderBadges), bus.on("status", renderBadges));
+    cleanups.push(bus.on("chats", () => { renderList(); renderBadges(); }), bus.on("presence", renderList), bus.on("typing", renderList), bus.on("group-typing", renderList), bus.on("requests", renderBadges), bus.on("status", renderBadges));
     cleanups.push(bus.on("ws:status", (ok) => { const b = $("#conn-banner"); if (b) b.classList.toggle("hidden", ok); }));
     buildListPane();
   }
@@ -43,11 +44,12 @@ function renderBadges() {
 
 function buildListPane() {
   mount($("#list-pane"), html`<div id="conn-banner" class="conn-banner hidden">Reconnecting…</div>
-    <div class="pane-head"><h2>Chats</h2><button class="icon-btn" id="add-friend" aria-label="Add a friend" title="Add a friend">${icon("plus")}</button></div>
+    <div class="pane-head"><h2>Chats</h2><span><button class="icon-btn" id="new-group" aria-label="New group" title="New group">${icon("users")}</button><button class="icon-btn" id="add-friend" aria-label="Add a friend" title="Add a friend">${icon("plus")}</button></span></div>
     <div class="searchbox">${icon("search")}<input class="input" id="chat-search" type="search" placeholder="Search chats and messages" aria-label="Search chats and messages" autocomplete="off"></div>
     <div class="tabs" role="tablist"><button class="tab active" data-f="all" role="tab">All</button><button class="tab" data-f="unread" role="tab">Unread</button></div>
     <div class="scroll" id="chat-rows"></div>`);
   $("#add-friend").addEventListener("click", openAddFriend);
+  $("#new-group").addEventListener("click", openCreateGroup);
   $$(".tab").forEach((t) => t.addEventListener("click", () => { filter = t.dataset.f; $$(".tab").forEach((x) => x.classList.toggle("active", x === t)); renderList(); }));
   const run = debounce(async () => {
     const q = query.trim();
@@ -77,6 +79,18 @@ function rowHtml(c) {
     ${avatar(c.user, 46, online)}<div class="meta"><div class="top"><span class="name">${c.user.username}${c.ai ? raw(' <span class="pill ai-pill">AI</span>') : ""}</span><span class="time">${fmtListTime(c.latestMessageAt)}</span></div>
     <div class="preview"><span class="t">${previewOf(c)}</span>${sortUnread ? html`<span class="badge">${c.unreadCount}</span>` : ""}</div></div></button>`;
 }
+function groupRowHtml(g) {
+  const unread = g.unreadCount > 0, typers = state.groupTyping.get(g.id);
+  const who = g.latestSenderId === state.me.id ? "You" : g.latestSenderName || "Someone";
+  let preview;
+  if (typers && typers.size) preview = html`<span class="typing">${[...typers.values()][0].name} typing…</span>`;
+  else if (g.latestMessage) preview = html`${who}: ${g.latestMessage}`;
+  else if (g.latestAttachmentUrl) { const u = g.latestAttachmentUrl; preview = html`${who}: ${isImage(u) ? "📷 Photo" : isVideo(u) ? "🎥 Video" : isAudio(u) ? "🎤 Voice message" : "📎 Attachment"}`; }
+  else preview = html`<span class="muted">No messages yet</span>`;
+  return html`<button class="row ${state.activeGroupId === g.id ? "active" : ""} ${unread ? "unread" : ""}" data-group="${g.id}">
+    ${groupAvatar(g, 46)}<div class="meta"><div class="top"><span class="name">${g.name} <span class="pill">Group</span></span><span class="time">${fmtListTime(g.latestMessageAt)}</span></div>
+    <div class="preview"><span class="t">${preview}</span>${unread ? html`<span class="badge">${g.unreadCount}</span>` : ""}</div></div></button>`;
+}
 const mark = (text, q) => {
   const i = text.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return esc(text.slice(0, 90));
   const s = Math.max(0, i - 25); const part = text.slice(s, s + 100);
@@ -89,12 +103,20 @@ export function renderList() {
   let items = [...state.chats.values()].sort((a, b) => (Date.parse(b.latestMessageAt || 0) || 0) - (Date.parse(a.latestMessageAt || 0) || 0));
   if (filter === "unread") items = items.filter((c) => c.unreadCount > 0);
   if (q) items = items.filter((c) => c.user.username.toLowerCase().includes(q));
+  // Groups sit in the same list, ordered by their latest activity.
+  let gitems = [...state.groups.values()];
+  if (filter === "unread") gitems = gitems.filter((g) => g.unreadCount > 0);
+  if (q) gitems = gitems.filter((g) => g.name.toLowerCase().includes(q));
+  const merged = [
+    ...items.map((c) => ({ t: Date.parse(c.latestMessageAt || 0) || 0, h: () => rowHtml(c).s })),
+    ...gitems.map((g) => ({ t: Date.parse(g.latestMessageAt || g.createdAt || 0) || 0, h: () => groupRowHtml(g).s })),
+  ].sort((a, b) => b.t - a.t);
   let out = "";
   const friendCount = [...state.chats.values()].filter((c) => !c.ai).length;
   {
-    out = items.map((c) => rowHtml(c).s).join("");
+    out = merged.map((x) => x.h()).join("");
     if (!friendCount && !q && filter === "all") out += emptyState("users", "No friends yet", "Add a friend, or share your personal chat link so people can message you.", html`<button class="btn" id="empty-add">${icon("plus")} Add a friend</button>`).s;
-    if (!items.length && !(q.length >= 2)) out = emptyState("inbox", filter === "unread" ? "All caught up" : "No matches", filter === "unread" ? "You have no unread conversations." : "No chats match your search.").s;
+    if (!merged.length && !(q.length >= 2)) out = emptyState("inbox", filter === "unread" ? "All caught up" : "No matches", filter === "unread" ? "You have no unread conversations." : "No chats match your search.").s;
   }
   if (q.length >= 2) {
     out += `<div class="small muted" style="padding:12px 16px 4px;font-weight:700">Messages</div>`;
@@ -103,6 +125,7 @@ export function renderList() {
     else out += (msgResults || []).map((r) => `<button class="row" data-id="${esc(r.otherUser.id)}" data-username="${esc(r.otherUser.username)}"><div class="meta"><div class="top"><span class="name">${esc(r.otherUser.username)}</span><span class="time">${esc(fmtListTime(r.message.sentAt))}</span></div><div class="preview"><span class="t">${mark(r.message.content || "", query.trim())}</span></div></div></button>`).join("");
   }
   const top = box.scrollTop; box.innerHTML = out; box.scrollTop = top;
+  $$(".row[data-group]", box).forEach((r) => r.addEventListener("click", () => navigate(`/app/g/${r.dataset.group}`)));
   $$(".row[data-username]", box).forEach((r) => r.addEventListener("click", () => navigate(r.dataset.href || `/app/c/${encodeURIComponent(r.dataset.username)}`)));
   $("#empty-add", box)?.addEventListener("click", openAddFriend);
 }

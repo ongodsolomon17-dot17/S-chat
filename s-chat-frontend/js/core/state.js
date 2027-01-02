@@ -13,6 +13,12 @@ export const state = {
   messages: new Map(),      // userId -> ChatMessageDto[] (ascending)
   hasMore: new Map(),       // userId -> boolean
   activeChatId: null,
+  groups: new Map(),        // groupId -> GroupSummaryDto (+ live unread/latest)
+  groupMessages: new Map(), // groupId -> GroupMessageDto[] (ascending)
+  groupHasMore: new Map(),
+  groupDetails: new Map(),  // groupId -> GroupDetailsDto (members)
+  groupTyping: new Map(),   // groupId -> Map(userId -> { name, timer })
+  activeGroupId: null,
   requests: [],             // incoming friend requests
   legal: null,              // { termsVersion, privacyVersion }
   wsConnected: false,
@@ -20,4 +26,4 @@ export const state = {
   ai: { available: true, messages: null, busy: false, local: [] },  // STech AI conversation (server keeps the history)
 };
 
-export function totalUnread() { let n = 0; state.chats.forEach((c) => (n += c.unreadCount || 0)); return n; }
+export function totalUnread() { let n = 0; state.chats.forEach((c) => (n += c.unreadCount || 0)); state.groups.forEach((g) => (n += g.unreadCount || 0)); return n; }

@@ -6,6 +6,7 @@ import { send as wsSend } from "./ws.js";
 import { uid, appName } from "./util.js";
 import { toast } from "./ui.js";
 import * as calls from "./calls.js";
+import * as groups from "./groups.js";
 
 const PAGE = 30;
 const pendingAcks = new Map(); // clientMessageId -> timeout
@@ -51,6 +52,7 @@ export async function loadChats() {
   }
   setAiEntry(next, aiSummary);
   state.chats = next; emitChats();
+  groups.loadGroups().catch(() => { /* groups are additive: never break the chat list */ });
 }
 export async function loadRequests() {
   state.requests = await api("/friends/requests/incoming"); bus.emit("requests");
@@ -240,6 +242,7 @@ export function handleFrame(f) {
     case "presence_snapshot": state.online = new Set(f.online || []); bus.emit("presence"); break;
     case "error": toast(f.message || "Something went wrong", "error"); break;
     default:
+      if (String(f.type).startsWith("group_")) return groups.handleFrame(f);
       if (String(f.type).startsWith("call_") || f.type === "webrtc_offer" || f.type === "webrtc_answer" || f.type === "ice_candidate") calls.handleFrame(f);
   }
 }

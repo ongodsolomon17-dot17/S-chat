@@ -28,6 +28,16 @@ public class ChatGroupMessage {
     @Column(name = "attachment_url", length = 512)
     private String attachmentUrl;
 
+    @Column(name = "reply_to_message_id")
+    private UUID replyToMessageId;
+
+    @Column(name = "edited_at")
+    private Instant editedAt;
+
+    // Client-generated id: a retry after a lost ack must not post the message twice (unique per sender).
+    @Column(name = "client_msg_id", length = 64)
+    private String clientMsgId;
+
     @Column(name = "sent_at", nullable = false, updatable = false)
     private Instant sentAt;
 

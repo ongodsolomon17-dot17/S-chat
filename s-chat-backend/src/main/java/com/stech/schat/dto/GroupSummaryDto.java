@@ -10,5 +10,11 @@ public record GroupSummaryDto(
         UUID createdBy,
         Instant createdAt,
         String myRole,
-        int memberCount
+        int memberCount,
+        String latestMessage,
+        String latestAttachmentUrl,
+        Instant latestMessageAt,
+        UUID latestSenderId,
+        String latestSenderName,
+        long unreadCount
 ) {}

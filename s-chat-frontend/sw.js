@@ -2,7 +2,7 @@
  * Strategy: NETWORK-FIRST for the app's own files (so a new deploy is picked up immediately and old/new
  * files are never mixed), with the cache only as an offline fallback. API calls and WebSockets are never
  * touched. Bump VERSION on every release to clear old caches. */
-const VERSION = "2026-12-27.2";
+const VERSION = "2026-12-29.1";
 const CACHE = "schat-shell-" + VERSION;
 const PRECACHE = [
   "/",
@@ -20,6 +20,7 @@ const PRECACHE = [
   "/js/core/api.js",
   "/js/core/calls.js",
   "/js/core/chats.js",
+  "/js/core/groups.js",
   "/js/core/install.js",
   "/js/core/state.js",
   "/js/core/status.js",
@@ -33,6 +34,8 @@ const PRECACHE = [
   "/js/views/auth.js",
   "/js/views/conversation.js",
   "/js/views/devices.js",
+  "/js/views/group-conversation.js",
+  "/js/views/group-ui.js",
   "/js/vendor/qrcode.js",
   "/js/views/legal-content.js",
   "/js/views/legal.js",

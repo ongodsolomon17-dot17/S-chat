@@ -30,6 +30,10 @@ public class ChatGroupMember {
     @Builder.Default
     private MemberRole role = MemberRole.MEMBER;
 
+    // Everything up to this moment counts as read (null = since joining).
+    @Column(name = "last_read_at")
+    private Instant lastReadAt;
+
     @Column(name = "joined_at", nullable = false, updatable = false)
     private Instant joinedAt;
 

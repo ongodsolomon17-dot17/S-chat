@@ -7,7 +7,7 @@ import * as chats from "../core/chats.js";
 import * as calls from "../core/calls.js";
 import { mainEl, renderList } from "./shell.js";
 
-const EMOJIS = "😀 😃 😄 😁 😆 😅 😂 🤣 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 🤗 🤔 🤨 😐 😶 🙄 😏 😴 😌 😔 😪 🤤 😷 🤒 🥵 🥶 😵 🤯 🥳 😎 🤓 😕 😟 🙁 😮 😲 😳 🥺 😢 😭 😱 😖 😞 😤 😡 🤬 💀 👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 🤞 👌 👀 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 🔥 ✨ 🎉 🎂 🎁 ✅ ❌ ⭐ 💯".split(" ");
+export const EMOJIS = "😀 😃 😄 😁 😆 😅 😂 🤣 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 🤗 🤔 🤨 😐 😶 🙄 😏 😴 😌 😔 😪 🤤 😷 🤒 🥵 🥶 😵 🤯 🥳 😎 🤓 😕 😟 🙁 😮 😲 😳 🥺 😢 😭 😱 😖 😞 😤 😡 🤬 💀 👍 👎 👏 🙌 🙏 💪 👋 🤝 ✌️ 🤞 👌 👀 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 🔥 ✨ 🎉 🎂 🎁 ✅ ❌ ⭐ 💯".split(" ");
 const MAX_UPLOAD_MB = 50;
 let cleanups = [];
 const disposeAll = () => { cleanups.splice(0).forEach((f) => f()); };

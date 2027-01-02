@@ -9,3 +9,8 @@ To run one (example): copy the class under test and the test into a folder match
 - WebPushWebhookGuardTest -> service/WebPushCrypto.java + UrlGuard.java + WebhookSigner.java (33 checks: the official RFC 8291 example byte-for-byte,
   round-trips, tamper detection, SSRF guard, webhook signatures). Pass `-DexpectSig=<hex>` where hex = HMAC-SHA256("whsec_test", `1700000000.{"a":1}`).
   `webpush_crosscheck.py` then proves an independent library can decrypt our push bodies and verify our VAPID signature.
+- group-ui-smoke.mjs -> the whole group chat UI (60 checks) in a simulated browser with a fake API and WebSocket:
+  chat-list rows, message rendering, @mentions, reactions, read ticks, live frames, sending + ack, offline retry, menus,
+  edit/delete/message-info, paging, group settings, member management, removal, creating a group.
+  Run: `mkdir h && cd h && npm init -y && npm i jsdom`, copy the file there, fix the `base` path at the top of the imports to your
+  `s-chat-frontend/js/` folder, then `node group-ui-smoke.mjs` (needs Node 22+).

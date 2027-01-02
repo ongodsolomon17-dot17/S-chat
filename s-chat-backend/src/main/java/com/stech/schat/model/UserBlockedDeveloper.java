@@ -21,5 +21,23 @@ public class UserBlockedDeveloper {
     @Column(name = "blocked_at", nullable = false)
     private Instant blockedAt;
 
-    public record Key(UUID userId, UUID developerId) implements Serializable {}
+    public static class Key implements Serializable {
+        private UUID userId;
+        private UUID developerId;
+
+        public Key() {}
+
+        public Key(UUID userId, UUID developerId) {
+            this.userId = userId;
+            this.developerId = developerId;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Key k && java.util.Objects.equals(userId, k.userId) && java.util.Objects.equals(developerId, k.developerId);
+        }
+
+        @Override
+        public int hashCode() { return java.util.Objects.hash(userId, developerId); }
+    }
 }
